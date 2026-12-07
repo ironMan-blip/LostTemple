@@ -5,8 +5,6 @@ from OpenGL.GLU import *
 # Camera-related variables from the supplied 3D OpenGL intro template.
 camera_pos = (0, 500, 500)
 fovY = 85
-GRID_LENGTH = 600
-rand_var = 423
 
 # All geometry uses the primitives already present in the starter template.
 quadric = gluNewQuadric()
@@ -165,8 +163,16 @@ LEVEL_COLLIDERS = [
 ]
 
 
+PILLARS = ((-420, -420), (-420, 420), (420, -420), (420, 420))  # corner pillars, same in every level
+LEVEL_FLOORS = (0, 0, -220, -440, -660)
+# Size 96 - 2 * PLAYER_R gives the pillars a 48 unit hit reach from their centre.
+PILLAR_SOLIDS = [(p[0], p[1], 96 - 2 * PLAYER_R, 96 - 2 * PLAYER_R, 0, 161) for p in PILLARS]
+# Everything that never moves, joined once instead of on every collision test.
+LEVEL_BLOCKERS = [PILLAR_SOLIDS + LEVEL_SOLIDS[i] + LEVEL_COLLIDERS[i] for i in range(5)]
+
+
 def active_solids():
-    solids = LEVEL_SOLIDS[game_level] + LEVEL_COLLIDERS[game_level]
+    solids = LEVEL_BLOCKERS[game_level]
     if game_level == 1:
         if not pot_broken:
             solids = solids + [(pot_x, pot_y, 76, 76, 0, 63)]
@@ -191,10 +197,6 @@ def body_hits(x, y, head):
     # 0 means free; any overlap is > 0, so it also works as True/False.
     feet = player_z - level_floor
     depth = 0
-    for pillar_x in (-420, 420):
-        for pillar_y in (-420, 420):
-            if abs(x - pillar_x) < 48 and abs(y - pillar_y) < 48:
-                depth += min(48 - abs(x - pillar_x), 48 - abs(y - pillar_y))
     for s in active_solids():
         if s[4] < feet + head and abs(x - s[0]) < s[2] / 2 + PLAYER_R and abs(y - s[1]) < s[3] / 2 + PLAYER_R:
             depth += min(s[2] / 2 + PLAYER_R - abs(x - s[0]), s[3] / 2 + PLAYER_R - abs(y - s[1]))
@@ -207,10 +209,14 @@ def body_hits(x, y, head):
 def move_blocked(x, y):
     if abs(x) > 500 or abs(y) > 500:
         return 10000  # deeper than any overlap: never walk out of the room
-    head = HEAD_STAND
-    if player_crouched:
-        head = HEAD_CROUCH
-    return body_hits(x, y, head)
+    return body_hits(x, y, HEAD_CROUCH if player_crouched else HEAD_STAND)
+
+
+def toward_zero(value, step):
+    # One easing step: value moves step closer to 0, never past it.
+    if value > 0:
+        return max(0, value - step)
+    return min(0, value + step)
 
 
 def blend_direction(facing, visual):
@@ -237,6 +243,7 @@ SCONCES = [(-260, -522), (260, -522), (-260, 522), (260, 522),
 FLICKER = [0, 1.5, 0.6, 2.2, 0.9, 1.8]
 TORCH_LIT = (1.12, 1.0, 0.86)  # the explorer is always lit by the torch in their hand
 sconce_glow = {}  # sconce light at a point never changes, so it is worked out once per point
+frame_light = {}  # light() results of this frame: faces, columns and mortar rows share most points
 
 
 def sin_deg(angle):
@@ -255,6 +262,8 @@ assert abs(sin_deg(30) - 0.5) < 0.01 and abs(sin_deg(90) - 1) < 0.01 and abs(sin
 def light(x, y):
     # Colour multiplier at (x, y): cool ambient + flickering wall sconces + the explorer's torch.
     key = (x, y)
+    if key in frame_light:
+        return frame_light[key]
     if key not in sconce_glow:
         glow = 0
         for sconce in SCONCES:
@@ -267,9 +276,11 @@ def light(x, y):
     d2 = (x - player_x) ** 2 + (y - player_y) ** 2
     if d2 < 78400:
         torch = (1 - d2 / 78400) ** 2 * (0.94 + FLICKER[(frame_count // 3) % 6] * 0.03)
-    return (0.62 + 0.55 * glow + 0.72 * torch,
+    tint = (0.62 + 0.55 * glow + 0.72 * torch,
             0.60 + 0.38 * glow + 0.54 * torch,
             0.68 + 0.16 * glow + 0.28 * torch)
+    frame_light[key] = tint
+    return tint
 
 
 def vertex(x, y, z, color, shade, lit):
@@ -377,6 +388,13 @@ def shade_box(cx, cy, z0, sx, sy, sz, color, cam, lit=True, courses=False):
     glEnd()
 
 
+FLOOR_COLORS = [None,
+                ((0.36, 0.29, 0.20), (0.42, 0.34, 0.23)),
+                ((0.28, 0.29, 0.31), (0.34, 0.35, 0.37)),
+                ((0.24, 0.25, 0.28), (0.30, 0.31, 0.34)),
+                ((0.37, 0.29, 0.15), (0.46, 0.35, 0.18))]  # (even tile, odd tile) per level
+
+
 def floor_tile_missing(tile_x, tile_y):
     # The Level 3 pit, and the Level 2 tiles that disappear one by one after the door trap.
     if game_level == 3 and -1 <= tile_x <= 0 and -1 <= tile_y <= 0:
@@ -390,50 +408,26 @@ def floor_tile_missing(tile_x, tile_y):
 
 def draw_floor():
     # Stone tiles with dark grout between them; each tile a slightly different shade.
-    # The light is sampled once per grid corner and shared by the four tiles that meet there.
-    corner_light = {}
-    for grid_x in range(-5, 6):
-        for grid_y in range(-5, 6):
-            corner_light[(grid_x, grid_y)] = light(grid_x * 100, grid_y * 100)
+    # Corner light comes from the frame cache in light(), shared by the four tiles that meet there.
+    colors = FLOOR_COLORS[game_level]
+    if game_level == 3 and 70 <= spike_cycle <= 90:
+        colors = ((0.65, 0.10, 0.12), (0.65, 0.10, 0.12))  # the floor flashes red before the spikes rise
     glBegin(GL_QUADS)
     for tile_x in range(-5, 5):
         for tile_y in range(-5, 5):
             if floor_tile_missing(tile_x, tile_y):
                 continue
-            if game_level == 1:
-                if (tile_x + tile_y) % 2 == 0:
-                    base = (0.36, 0.29, 0.20)
-                else:
-                    base = (0.42, 0.34, 0.23)
-            elif game_level == 2:
-                if trap_tiles >= 2 and 70 <= spike_cycle <= 90:
-                    base = (0.65, 0.12, 0.10)
-                elif (tile_x + tile_y) % 2 == 0:
-                    base = (0.28, 0.29, 0.31)
-                else:
-                    base = (0.34, 0.35, 0.37)
-            elif game_level == 3:
-                if 70 <= spike_cycle <= 90:
-                    base = (0.65, 0.10, 0.12)
-                elif (tile_x + tile_y) % 2 == 0:
-                    base = (0.24, 0.25, 0.28)
-                else:
-                    base = (0.30, 0.31, 0.34)
-            else:
-                if (tile_x + tile_y) % 2 == 0:
-                    base = (0.37, 0.29, 0.15)
-                else:
-                    base = (0.46, 0.35, 0.18)
+            base = colors[(tile_x + tile_y) % 2]
             shade = 1 + ((tile_x * 37 + tile_y * 61) % 5 - 2) * 0.035
             # Corners: (grid x, grid y, inset x, inset y, shade); the tile is lit brighter toward one corner.
             corners = ((tile_x, tile_y, 3, 3, 0.92), (tile_x + 1, tile_y, -3, 3, 1),
                        (tile_x + 1, tile_y + 1, -3, -3, 1.08), (tile_x, tile_y + 1, 3, -3, 1))
             for inset in (False, True):
                 for corner in corners:
-                    tint = corner_light[(corner[0], corner[1])]
-                    k = 0.4
                     x = corner[0] * 100
                     y = corner[1] * 100
+                    tint = light(x, y)
+                    k = 0.4
                     if inset:
                         k = shade * corner[4]
                         x += corner[2]
@@ -588,6 +582,7 @@ def draw_cavern():
 def draw_rooms():
     # Room layout (shared job): cavern backdrop, pit shaft, floor, outer walls with sconces, pillars,
     # inner walls and beams. Drawn far to near: there is no depth test.
+    frame_light.clear()  # the explorer and the torch flicker moved: light this frame afresh
     draw_cavern()
     if game_level == 3:
         draw_pit_shaft()
@@ -613,12 +608,11 @@ def draw_rooms():
     draw_sconces()
 
     pillar = (0.50, 0.44, 0.36)
-    for pillar_x in (-420, 420):
-        for pillar_y in (-420, 420):
-            shade_box(pillar_x, pillar_y, level_floor, 72, 72, 14, (0.40, 0.35, 0.29), camera_pos)
-            shade_box(pillar_x, pillar_y, level_floor + 14, 54, 54, 122, pillar, camera_pos, True, True)
-            shade_box(pillar_x, pillar_y, level_floor + 136, 62, 62, 7, gold, camera_pos)
-            shade_box(pillar_x, pillar_y, level_floor + 143, 80, 80, 18, (0.62, 0.52, 0.38), camera_pos)
+    for pillar_x, pillar_y in PILLARS:
+        shade_box(pillar_x, pillar_y, level_floor, 72, 72, 14, (0.40, 0.35, 0.29), camera_pos)
+        shade_box(pillar_x, pillar_y, level_floor + 14, 54, 54, 122, pillar, camera_pos, True, True)
+        shade_box(pillar_x, pillar_y, level_floor + 136, 62, 62, 7, gold, camera_pos)
+        shade_box(pillar_x, pillar_y, level_floor + 143, 80, 80, 18, (0.62, 0.52, 0.38), camera_pos)
 
     # Inner walls and low beams of this level's layout (same list the explorer collides with).
     inner = (wall[0] * 1.2, wall[1] * 1.2, wall[2] * 1.2)
@@ -1214,33 +1208,34 @@ def keyboardListener(key, x, y):
     global jump_request, crouch_request, use_request, pause_request
     global map_request, key_finder_request, restart_request
     global camera_toggle_request
-    if paused and key in (b'w', b'W', b's', b'S', b'a', b'A', b'd', b'D', b' ', b'c', b'C', b'v', b'V'):
+    key = key.lower()
+    if paused and key in (b'w', b's', b'a', b'd', b' ', b'c', b'v'):
         return  # movement and camera keys pressed while paused must not fire when the game resumes
-    if key == b'w' or key == b'W':
+    if key == b'w':
         move_request = 1
         move_frames = 9
-    elif key == b's' or key == b'S':
+    elif key == b's':
         move_request = -1
         move_frames = 9
-    elif key == b'a' or key == b'A':
+    elif key == b'a':
         turn_request = -1
-    elif key == b'd' or key == b'D':
+    elif key == b'd':
         turn_request = 1
     elif key == b' ':
         jump_request = True
-    elif key == b'c' or key == b'C':
+    elif key == b'c':
         crouch_request = True
-    elif key == b'e' or key == b'E':
+    elif key == b'e':
         use_request = True
-    elif key == b'q' or key == b'Q':
+    elif key == b'q':
         key_finder_request = True
-    elif key == b'm' or key == b'M':
+    elif key == b'm':
         map_request = True
-    elif key == b'p' or key == b'P':
+    elif key == b'p':
         pause_request = True
-    elif key == b'v' or key == b'V':
+    elif key == b'v':
         camera_toggle_request = True
-    elif key == b'r' or key == b'R':
+    elif key == b'r':
         restart_request = True
 
 
@@ -1289,26 +1284,15 @@ def setupCamera():
     body_z = max(player_z, level_floor)
 
     if game_won:
-        camera_x = 120
-        camera_y = 130
-        if camera_orbit == 0:
-            camera_y -= 270
-        elif camera_orbit == 1:
-            camera_x -= 270
-        elif camera_orbit == 2:
-            camera_y += 270
-        else:
-            camera_x += 270
-        camera_z = level_floor + 230
-        camera_pos = (camera_x, camera_y, camera_z)
-        gluLookAt(camera_x, camera_y, camera_z,
+        # Circle the chest: 270 units behind it, one side per camera_orbit step.
+        side = DIRS[camera_orbit]
+        camera_pos = (120 - side[0] * 270, 130 - side[1] * 270, level_floor + 230)
+        gluLookAt(camera_pos[0], camera_pos[1], camera_pos[2],
                   120, 130, level_floor + 55, 0, 0, 1)
     elif first_person:
         # Eyes of the explorer: at head height, looking along the facing direction.
         look = blend_direction(player_angle // 90, int(turn_visual))
-        eye_height = 125
-        if player_crouched:
-            eye_height = 85
+        eye_height = 85 if player_crouched else 125
         camera_pos = (player_x + shake_x, player_y, body_z + eye_height + shake_z)
         gluLookAt(camera_pos[0], camera_pos[1], camera_pos[2],
                   player_x + look[0] * 120, player_y + look[1] * 120, body_z + eye_height - 5, 0, 0, 1)
@@ -1321,11 +1305,204 @@ def setupCamera():
         # Keep the camera inside the room so it never looks through an outer wall.
         camera_x = max(-505, min(505, camera_x))
         camera_y = max(-505, min(505, camera_y))
-        camera_z = body_z + camera_height + shake_z
-        camera_x += shake_x
-        camera_pos = (camera_x, camera_y, camera_z)
-        gluLookAt(camera_x, camera_y, camera_z,
+        camera_pos = (camera_x + shake_x, camera_y, body_z + camera_height + shake_z)
+        gluLookAt(camera_pos[0], camera_pos[1], camera_pos[2],
                   player_x, player_y, body_z + 40, 0, 0, 1)
+
+
+def update_explorer():
+    # Walk/turn, crouch, jump and gravity (Rafi). Reads the queued input from the callbacks.
+    global player_x, player_y, player_z, player_angle, player_crouched
+    global player_jumping, jump_velocity, standing_surface, walk_phase, walk_direction
+    global move_request, move_frames, turn_request, turn_visual
+    global jump_request, crouch_request, status_message, status_frames
+    turn_visual = toward_zero(turn_visual, 15)
+    if game_over or game_won or falling_to_next_level:
+        # Drop movement input instead of queueing it.
+        move_frames = 0
+        turn_request = 0
+        jump_request = False
+        crouch_request = False
+        if falling_to_next_level:
+            # A jump cut short by the trap floor must not carry on after landing in Level 3.
+            player_jumping = False
+            jump_velocity = 0
+            standing_surface = 0
+        return
+    in_pit = player_z < level_floor  # sinking into the Level 3 pit: no walking or jumping
+
+    # Turn: one press is one 90 degree step; turn_visual lets the body catch up smoothly.
+    if turn_request != 0:
+        player_angle = (player_angle + turn_request * 90) % 360
+        turn_visual = max(-270, min(270, turn_visual + turn_request * 90))
+        turn_request = 0
+
+    # Walk (slower while crouched). A move is refused only if it would walk into something.
+    if move_frames > 0:
+        if not in_pit:
+            move_step = 4 if player_crouched else 7
+            direction = DIRS[player_angle // 90]
+            next_x = player_x + direction[0] * move_step * move_request
+            next_y = player_y + direction[1] * move_step * move_request
+            # Already overlapping something (pushed block, moving platform)? Only moves that
+            # make the overlap smaller are allowed, so the explorer walks out, never deeper in.
+            blocked_next = move_blocked(next_x, next_y)
+            if blocked_next == 0 or blocked_next < move_blocked(player_x, player_y):
+                player_x = next_x
+                player_y = next_y
+                walk_phase += walk_direction * (5 if player_crouched else 9)
+                if walk_phase > 28 or walk_phase < -28:
+                    walk_direction = -walk_direction
+        move_frames -= 1
+        if move_frames == 0:
+            move_request = 0
+    else:
+        walk_phase = toward_zero(walk_phase, 6)  # arms and legs settle back to rest
+
+    # Crouch on/off. Not in the air, and not standing up under a low beam.
+    if crouch_request and not player_jumping and not in_pit:
+        if not player_crouched:
+            player_crouched = True
+            status_message = "Crouching: you fit under low beams and blades."
+            status_frames = 90
+        elif body_hits(player_x, player_y, HEAD_STAND):
+            status_message = "Not enough room to stand up here."
+            status_frames = 90
+        else:
+            player_crouched = False
+    crouch_request = False
+    if jump_request and not player_jumping and not player_crouched and not in_pit:
+        jump_velocity = 18
+        player_jumping = True
+        standing_surface = 0
+    jump_request = False
+
+    # Gravity and landing on blocks and platforms. Edge margin = PLAYER_R, same as body_hits,
+    # so a fall off an edge never starts inside the block. A fall off an edge is a jump with speed 0,
+    # so the explorer cannot jump again in mid-air.
+    surfaces = level_surfaces()
+    if player_jumping:
+        previous_z = player_z
+        player_z += jump_velocity
+        falling = jump_velocity <= 0
+        jump_velocity -= 1
+        landed = False
+        if falling:
+            for surface in surfaces:
+                top = level_floor + surface[5]
+                if abs(player_x - surface[1]) < surface[3] + PLAYER_R and abs(player_y - surface[2]) < surface[4] + PLAYER_R:
+                    if previous_z >= top and player_z <= top:
+                        player_z = top
+                        standing_surface = surface[0]
+                        landed = True
+                        break
+        if not landed and player_z <= level_floor:
+            player_z = level_floor
+            standing_surface = 0
+            landed = True
+        if landed:
+            player_jumping = False
+            jump_velocity = 0
+    elif not in_pit:
+        if standing_surface != 0:
+            held = False
+            for surface in surfaces:
+                if surface[0] == standing_surface:
+                    held = abs(player_x - surface[1]) < surface[3] + PLAYER_R and abs(player_y - surface[2]) < surface[4] + PLAYER_R
+            if not held:
+                standing_surface = 0
+        if standing_surface == 0 and player_z > level_floor:
+            player_jumping = True
+            jump_velocity = 0
+
+
+def update_camera():
+    # Camera keys and the third-person swing (Rafi). Runs after update_explorer: it follows the new facing.
+    global camera_toggle_request, camera_turn_request, camera_height_request
+    global first_person, camera_orbit, camera_height, camera_visual, last_sector
+    if camera_toggle_request:
+        first_person = not first_person
+        camera_toggle_request = False
+    if not first_person:
+        # The arrow keys only steer the third-person camera; first person ignores them.
+        camera_orbit = (camera_orbit + camera_turn_request) % 4
+        camera_height = max(100, min(420, camera_height + camera_height_request * 25))
+    camera_turn_request = 0
+    camera_height_request = 0
+
+    # Swing: remember how far the third-person camera still has to turn to reach its sector.
+    sector_now = ((player_angle // 90) + camera_orbit) % 4
+    if sector_now != last_sector:
+        sector_step = (sector_now - last_sector + 1) % 4 - 1
+        camera_visual = max(-270, min(270, camera_visual + sector_step * 90))
+        last_sector = sector_now
+    camera_visual = toward_zero(camera_visual, 15)
+
+
+def hit_explorer(message, cooldown):
+    # Lose a life and go back to the checkpoint, standing on the floor.
+    global lives, camera_shake_frames, player_x, player_y, player_z, player_jumping, jump_velocity
+    global standing_surface, damage_cooldown, status_message, status_frames, game_over
+    lives -= 1
+    camera_shake_frames = 24
+    player_x = checkpoint_x
+    player_y = checkpoint_y
+    player_z = level_floor
+    player_jumping = False
+    jump_velocity = 0
+    standing_surface = 0
+    damage_cooldown = cooldown
+    status_message = message
+    status_frames = 150
+    if lives <= 0:
+        game_over = True
+
+
+def update_boulder_run():
+    # Level 3 boulder run, pit and checkpoints (Rafi).
+    global boulder_y, boulder_active, boulder_wait, player_z
+    global checkpoint_x, checkpoint_y, status_message, status_frames
+
+    # The ball rolls down the hall toward the spawn point, then comes back.
+    if boulder_wait > 0:
+        boulder_wait -= 1
+        if boulder_wait == 90 and player_y < -100:
+            status_message = "A boulder is coming! Hide in a side gap."
+            status_frames = 120
+    elif not boulder_active:
+        boulder_active = True
+        boulder_y = BOULDER_START_Y
+    if boulder_active:
+        boulder_y -= BOULDER_SPEED
+        if boulder_y < BOULDER_END_Y:
+            boulder_active = False
+            boulder_wait = BOULDER_WAIT
+
+    if falling_to_next_level:
+        return
+
+    # The central floor opening drops an explorer who walks into it.
+    if not player_jumping and abs(player_x) < 72 and abs(player_y) < 72:
+        player_z -= 7
+        if player_z < level_floor - 75:
+            hit_explorer("You fell into the pit. Checkpoint restored.", 70)
+
+    # The boulder costs 1 life unless the explorer hides in a side gap.
+    if boulder_active and not game_over and damage_cooldown == 0 and abs(player_x) < 80 and abs(player_y - boulder_y) < 60:
+        hit_explorer("Boulder hit. Use the side gap.", 90)
+
+    # Checkpoints: the room is split by the low beam (y 240) and the spike strip (y -100).
+    # Entering a zone, from either side, makes its safe spot (clear of every trap) the checkpoint.
+    if player_z == level_floor:
+        zone = (-300, -150)  # south: spikes and boulder hall
+        if player_y > 240:
+            zone = (0, 330)  # north: landing spot and gate
+        elif player_y > -100:
+            zone = (-300, 40)  # middle: blades and pit
+        if zone != (checkpoint_x, checkpoint_y):
+            checkpoint_x, checkpoint_y = zone
+            status_message = "Checkpoint reached."
+            status_frames = 90
 
 
 def idle():
@@ -1450,24 +1627,6 @@ def idle():
         glutPostRedisplay()
         return
 
-    # The queued input callbacks never move the player or camera directly.
-    if camera_toggle_request:
-        first_person = not first_person
-        camera_toggle_request = False
-    if first_person:
-        # The arrow keys only steer the third-person camera; ignore them in first person.
-        camera_turn_request = 0
-        camera_height_request = 0
-    if camera_turn_request != 0:
-        camera_orbit = (camera_orbit + camera_turn_request) % 4
-        camera_turn_request = 0
-    if camera_height_request != 0:
-        camera_height += camera_height_request * 25
-        if camera_height < 100:
-            camera_height = 100
-        if camera_height > 420:
-            camera_height = 420
-        camera_height_request = 0
     if map_request:
         map_visible = not map_visible
         map_request = False
@@ -1492,142 +1651,10 @@ def idle():
     if camera_shake_frames > 0:
         camera_shake_frames -= 1
 
-    # Set the active floor height for the current room.
-    if game_level == 1:
-        level_floor = 0
-    elif game_level == 2:
-        level_floor = -220
-    elif game_level == 3:
-        level_floor = -440
-    else:
-        level_floor = -660
-
-    if turn_visual > 0:
-        turn_visual -= 15
-    elif turn_visual < 0:
-        turn_visual += 15
-
+    level_floor = LEVEL_FLOORS[game_level]
     platform_old_x = moving_platform_x  # used below to carry an explorer standing on the platform
-
-    if not game_over and not game_won and not falling_to_next_level:
-        in_pit = player_z < level_floor  # sinking into the Level 3 pit: no walking or jumping
-
-        # Turn: one press is one 90 degree step; turn_visual lets the body catch up smoothly.
-        if turn_request != 0:
-            player_angle = (player_angle + turn_request * 90) % 360
-            turn_visual = max(-270, min(270, turn_visual + turn_request * 90))
-            turn_request = 0
-
-        # Walk (slower while crouched). A move is refused only if it would walk into something.
-        if move_frames > 0:
-            if not in_pit:
-                move_step = 7
-                if player_crouched:
-                    move_step = 4
-                if move_request < 0:
-                    move_step = -move_step
-                direction = DIRS[player_angle // 90]
-                next_x = player_x + direction[0] * move_step
-                next_y = player_y + direction[1] * move_step
-                # Already overlapping something (pushed block, moving platform)? Only moves that
-                # make the overlap smaller are allowed, so the explorer walks out, never deeper in.
-                blocked_next = move_blocked(next_x, next_y)
-                if blocked_next == 0 or blocked_next < move_blocked(player_x, player_y):
-                    player_x = next_x
-                    player_y = next_y
-                    walk_phase += walk_direction * (9 if not player_crouched else 5)
-                    if walk_phase > 28 or walk_phase < -28:
-                        walk_direction = -walk_direction
-            move_frames -= 1
-            if move_frames == 0:
-                move_request = 0
-        elif walk_phase != 0:
-            # Arms and legs settle back to rest when the explorer stops.
-            if walk_phase > 0:
-                walk_phase = max(0, walk_phase - 6)
-            else:
-                walk_phase = min(0, walk_phase + 6)
-
-        # Crouch on/off. Not in the air, and not standing up under a low beam.
-        if crouch_request:
-            crouch_request = False
-            if player_jumping or in_pit:
-                pass
-            elif not player_crouched:
-                player_crouched = True
-                status_message = "Crouching: you fit under low beams and blades."
-                status_frames = 90
-            elif body_hits(player_x, player_y, HEAD_STAND):
-                status_message = "Not enough room to stand up here."
-                status_frames = 90
-            else:
-                player_crouched = False
-        if jump_request:
-            if not player_jumping and not player_crouched and not in_pit:
-                jump_velocity = 18
-                player_jumping = True
-                standing_surface = 0
-            jump_request = False
-
-        # Gravity and landing on blocks and platforms. Edge margin = PLAYER_R, same as body_hits,
-        # so a fall off an edge never starts inside the block. A fall off an edge is a jump with speed 0,
-        # so the explorer cannot jump again in mid-air.
-        surfaces = level_surfaces()
-        if player_jumping:
-            previous_z = player_z
-            player_z += jump_velocity
-            falling = jump_velocity <= 0
-            jump_velocity -= 1
-            landed = False
-            if falling:
-                for surface in surfaces:
-                    top = level_floor + surface[5]
-                    if abs(player_x - surface[1]) < surface[3] + PLAYER_R and abs(player_y - surface[2]) < surface[4] + PLAYER_R:
-                        if previous_z >= top and player_z <= top:
-                            player_z = top
-                            standing_surface = surface[0]
-                            landed = True
-                            break
-            if not landed and player_z <= level_floor:
-                player_z = level_floor
-                standing_surface = 0
-                landed = True
-            if landed:
-                player_jumping = False
-                jump_velocity = 0
-        elif not in_pit:
-            if standing_surface != 0:
-                held = False
-                for surface in surfaces:
-                    if surface[0] == standing_surface:
-                        held = abs(player_x - surface[1]) < surface[3] + PLAYER_R and abs(player_y - surface[2]) < surface[4] + PLAYER_R
-                if not held:
-                    standing_surface = 0
-            if standing_surface == 0 and player_z > level_floor:
-                player_jumping = True
-                jump_velocity = 0
-    else:
-        # Falling to the next level, game over or won: drop movement input instead of queueing it.
-        move_frames = 0
-        turn_request = 0
-        jump_request = False
-        crouch_request = False
-        if falling_to_next_level:
-            # A jump cut short by the trap floor must not carry on after landing in Level 3.
-            player_jumping = False
-            jump_velocity = 0
-            standing_surface = 0
-
-    # Camera swing: remember how far the third-person camera still has to turn.
-    sector_now = ((player_angle // 90) + camera_orbit) % 4
-    if sector_now != last_sector:
-        sector_step = (sector_now - last_sector + 1) % 4 - 1
-        camera_visual = max(-270, min(270, camera_visual + sector_step * 90))
-        last_sector = sector_now
-    if camera_visual > 0:
-        camera_visual -= 15
-    elif camera_visual < 0:
-        camera_visual += 15
+    update_explorer()
+    update_camera()
 
     # All moving scene pieces advance here, without a GLUT timer callback.
     key_finder_bob = frame_count % 16
@@ -1684,64 +1711,7 @@ def idle():
         if blade3_angle > 60 or blade3_angle < -60:
             blade3_direction = -blade3_direction
 
-        # Boulder run: the ball rolls down the hall toward the spawn point, then comes back.
-        if boulder_wait > 0:
-            boulder_wait -= 1
-            if boulder_wait == 90 and player_y < -100:
-                status_message = "A boulder is coming! Hide in a side gap."
-                status_frames = 120
-        elif not boulder_active:
-            boulder_active = True
-            boulder_y = BOULDER_START_Y
-        if boulder_active:
-            boulder_y -= BOULDER_SPEED
-            if boulder_y < BOULDER_END_Y:
-                boulder_active = False
-                boulder_wait = BOULDER_WAIT
-
-        # The central floor opening drops an explorer who walks into it.
-        if not player_jumping and abs(player_x) < 72 and abs(player_y) < 72 and not falling_to_next_level:
-            player_z -= 7
-            if player_z < level_floor - 75:
-                player_z = level_floor
-                lives -= 1
-                camera_shake_frames = 24
-                player_x = checkpoint_x
-                player_y = checkpoint_y
-                status_message = "You fell into the pit. Checkpoint restored."
-                status_frames = 150
-                damage_cooldown = 70
-
-        # The boulder costs 1 life unless the explorer hides in a side gap.
-        if boulder_active and not game_over and abs(player_x) < 80 and abs(player_y - boulder_y) < 60:
-            if damage_cooldown == 0:
-                lives -= 1
-                camera_shake_frames = 24
-                player_x = checkpoint_x
-                player_y = checkpoint_y
-                player_z = level_floor
-                player_jumping = False  # respawn on the ground, not mid-jump
-                jump_velocity = 0
-                standing_surface = 0
-                damage_cooldown = 90
-                status_message = "Boulder hit. Use the side gap."
-                status_frames = 120
-                if lives <= 0:
-                    game_over = True
-
-        # Checkpoints: the room is split by the low beam (y 240) and the spike strip (y -100).
-        # Entering a zone, from either side, makes its safe spot (clear of every trap) the checkpoint.
-        if not falling_to_next_level and player_z == level_floor:
-            zone_x, zone_y = -300, -150  # south: spikes and boulder hall
-            if player_y > 240:
-                zone_x, zone_y = 0, 330  # north: landing spot and gate
-            elif player_y > -100:
-                zone_x, zone_y = -300, 40  # middle: blades and pit
-            if (zone_x, zone_y) != (checkpoint_x, checkpoint_y):
-                checkpoint_x = zone_x
-                checkpoint_y = zone_y
-                status_message = "Checkpoint reached."
-                status_frames = 90
+        update_boulder_run()
 
         ghost_bob += 1
         if ghost_bob > 24:
