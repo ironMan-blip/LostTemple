@@ -210,13 +210,16 @@ classDiagram
 | Part | What it does |
 |---|---|
 | Globals at the top | Game, player, camera and per-level state |
-| `LEVEL_SOLIDS`, `LEVEL_COLLIDERS` | Room layout per level; one list drives both drawing and collision. A solid with bottom z > 0 is a low beam |
+| `LEVEL_SOLIDS`, `LEVEL_COLLIDERS`, `PILLARS`, `LEVEL_FLOORS` | Room layout per level; one list drives both drawing and collision. A solid with bottom z > 0 is a low beam |
+| `LEVEL_BLOCKERS` | Pillars + solids + colliders per level, built once for fast collision |
 | `active_solids()`, `level_surfaces()`, `body_hits()`, `move_blocked()` | Collision and standing surfaces |
-| `light()`, `shade_box()`, `stone_face()` | Faked torchlight and shaded boxes (only faces turned to the camera are drawn) |
-| `draw_rooms()`, `draw_boulder()`, `draw_shapes()`, `draw_explorer()` | All 3D drawing, far to near |
+| `light()`, `shade_box()`, `stone_face()`, `mortar_quad()` | Faked torchlight (cached per frame) and shaded boxes (only faces turned to the camera are drawn) |
+| `draw_rooms()`, `draw_floor()`, `draw_cavern()`, `draw_sconces()`, `draw_pit_shaft()`, `draw_checkpoints()` | Room drawing |
+| `draw_boulder()`, `draw_shapes()`, `draw_explorer()`, `draw_backpack()`, `draw_arm()` | All other 3D drawing, far to near |
 | `draw_text()` | 2D HUD text |
 | `keyboardListener()`, `specialKeyListener()`, `mouseListener()` | Input, queued as requests |
 | `setupCamera()` | Third-person, first-person and treasure-orbit camera, with shake |
-| `idle()` | The game loop: movement, physics, traps, boss, levels, scoring |
+| `update_explorer()`, `update_camera()`, `update_boulder_run()`, `hit_explorer()` | Rafi's per-frame updates: walk/jump/crouch, camera and shake, boulder, losing a life |
+| `idle()` | The game loop: calls the updates above, then traps, boss, levels, scoring |
 | `showScreen()` | Draws the scene and HUD each frame |
 | `main()` | GLUT window and callback setup |
