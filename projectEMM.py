@@ -764,8 +764,8 @@ def keyboardListener(key, x, y):
     global jump_request, crouch_request, use_request, pause_request
     global map_request, key_finder_request, restart_request
     global camera_toggle_request
-    if paused and key in (b'w', b'W', b's', b'S', b'a', b'A', b'd', b'D', b' ', b'c', b'C'):
-        return  # movement pressed while paused must not fire when the game resumes
+    if paused and key in (b'w', b'W', b's', b'S', b'a', b'A', b'd', b'D', b' ', b'c', b'C', b'v', b'V'):
+        return  # movement and camera keys pressed while paused must not fire when the game resumes
     if key == b'w' or key == b'W':
         move_request = 1
         move_frames = 9
@@ -796,6 +796,8 @@ def keyboardListener(key, x, y):
 
 def specialKeyListener(key, x, y):
     global camera_turn_request, camera_height_request
+    if paused:
+        return  # arrow keys pressed while paused must not turn the camera when the game resumes
     if key == GLUT_KEY_LEFT:
         camera_turn_request = -1
     elif key == GLUT_KEY_RIGHT:
@@ -810,7 +812,7 @@ def mouseListener(button, state, x, y):
     global fire_request, camera_toggle_request
     if state == GLUT_DOWN and button == GLUT_LEFT_BUTTON:
         fire_request = True
-    elif state == GLUT_DOWN and button == GLUT_RIGHT_BUTTON:
+    elif state == GLUT_DOWN and button == GLUT_RIGHT_BUTTON and not paused:
         camera_toggle_request = True
 
 
@@ -1160,6 +1162,11 @@ def idle():
         turn_request = 0
         jump_request = False
         crouch_request = False
+        if falling_to_next_level:
+            # A jump cut short by the trap floor must not carry on after landing in Level 3.
+            player_jumping = False
+            jump_velocity = 0
+            standing_surface = 0
 
     # Camera swing: remember how far the third-person camera still has to turn.
     sector_now = ((player_angle // 90) + camera_orbit) % 4
@@ -1263,6 +1270,9 @@ def idle():
                 player_x = checkpoint_x
                 player_y = checkpoint_y
                 player_z = level_floor
+                player_jumping = False  # respawn on the ground, not mid-jump
+                jump_velocity = 0
+                standing_surface = 0
                 damage_cooldown = 90
                 status_message = "Boulder hit. Use the side gap."
                 status_frames = 120
