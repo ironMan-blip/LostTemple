@@ -815,6 +815,17 @@ def setupCamera():
     glMatrixMode(GL_MODELVIEW)
     glLoadIdentity()
 
+    # Shake when the explorer is hit (both views).
+    shake_x = 0
+    shake_z = 0
+    if camera_shake_frames > 0:
+        if frame_count % 2 == 0:
+            shake_x = 8
+            shake_z = 12
+        else:
+            shake_x = -8
+            shake_z = -8
+
     if game_won:
         camera_x = 120
         camera_y = 130
@@ -836,7 +847,7 @@ def setupCamera():
         eye_height = 125
         if player_crouched:
             eye_height = 85
-        camera_pos = (player_x, player_y, player_z + eye_height)
+        camera_pos = (player_x + shake_x, player_y, player_z + eye_height + shake_z)
         gluLookAt(camera_pos[0], camera_pos[1], camera_pos[2],
                   player_x + look[0] * 120, player_y + look[1] * 120, player_z + eye_height - 5, 0, 0, 1)
     else:
@@ -848,15 +859,8 @@ def setupCamera():
         # Keep the camera inside the room so it never looks through an outer wall.
         camera_x = max(-505, min(505, camera_x))
         camera_y = max(-505, min(505, camera_y))
-        camera_z = player_z + camera_height
-        if camera_shake_frames > 0:
-            # Shake when the explorer is hit.
-            if frame_count % 2 == 0:
-                camera_z += 12
-                camera_x += 8
-            else:
-                camera_z -= 8
-                camera_x -= 8
+        camera_z = player_z + camera_height + shake_z
+        camera_x += shake_x
         camera_pos = (camera_x, camera_y, camera_z)
         gluLookAt(camera_x, camera_y, camera_z,
                   player_x, player_y, player_z + 40, 0, 0, 1)
