@@ -1,6 +1,6 @@
 # Lost Temple
 
-A 3D treasure-hunt game for **CSE 423 (Computer Graphics)**, built in Python with PyOpenGL / GLUT on top of the Lab Assignment 03 template.
+A 3D treasure-hunt game made as a **3-member group project for CSE 423 (Computer Graphics)**, built in Python with PyOpenGL / GLUT on top of the Lab Assignment 03 template.
 
 The player is an explorer inside an old temple. Find three hidden keys, open the trapped door, survive the traps and the ghost boss, and claim the treasure.
 
