@@ -110,6 +110,101 @@ Each member builds 4 features and one shared job.
 - Shapes are built only from cubes, spheres, cylinders (a cylinder with top radius 0 is a cone) and `GL_QUADS`.
 - All movement and animation runs in `idle()`. Keyboard and mouse callbacks only queue requests that `idle()` applies.
 
+## Class diagram
+
+The code is procedural (no Python classes). Each box below is one group of globals and the functions that own it in `projectEMM.py`.
+
+```mermaid
+classDiagram
+    direction LR
+
+    class Main {
+        main()
+        showScreen()
+        idle() game loop
+    }
+    class Game {
+        game_level 1-4
+        lives = 5
+        score
+        keys_found[3]
+        paused, game_over, game_won
+        map_visible
+        status_message
+    }
+    class Input {
+        move/turn/jump/crouch/use_request
+        fire/camera/pause/map/restart_request
+        keyboardListener()
+        specialKeyListener()
+        mouseListener()
+    }
+    class Explorer {
+        player_x, player_y, player_z
+        player_angle, player_crouched
+        player_jumping, jump_velocity
+        standing_surface, walk_phase
+        checkpoint_x, checkpoint_y
+        draw_explorer()
+    }
+    class Camera {
+        camera_orbit, camera_height
+        first_person
+        camera_shake_frames
+        setupCamera()
+    }
+    class Layout {
+        LEVEL_SOLIDS
+        LEVEL_COLLIDERS
+        active_solids()
+        level_surfaces()
+        body_hits()
+        move_blocked()
+    }
+    class Level1 {
+        pot, secret wall
+        push blocks A/B, high block
+        moving platform
+        key_finder_frames
+    }
+    class Level2 {
+        door_opening, door_angle
+        trap_tiles
+        falling_to_next_level
+    }
+    class Level3 {
+        boulder_y, boulder_active
+        blade1-3_angle, spike_cycle
+        ghost_x, ghost_y, ghost_health = 10
+        fireballs[]
+    }
+    class Level4 {
+        chest_opening, chest_lid_angle
+        coins_frames, win_camera_tick
+        arms_raise
+    }
+    class Renderer {
+        draw_shapes()
+        draw_text() HUD
+    }
+
+    Main --> Input : registers callbacks
+    Input ..> Main : requests applied in idle()
+    Main --> Game
+    Main --> Explorer : moves
+    Main --> Camera
+    Main --> Renderer : each frame
+    Explorer --> Layout : collides / stands on
+    Camera --> Explorer : follows
+    Game *-- Level1
+    Game *-- Level2
+    Game *-- Level3
+    Game *-- Level4
+    Renderer ..> Layout
+    Renderer ..> Explorer
+    Level3 ..> Explorer : hits cost a life
+```
+
 ## Code layout (`projectEMM.py`)
 
 | Part | What it does |
