@@ -90,7 +90,7 @@ trap_tick = 0
 # Level 3: rolling boulder, blades, spikes, pit, and ghost boss.
 # The boulder rolls south down the Level 3 hall (x = 0) toward the spawn point.
 # Roll time + wait time = 360 frames, so it comes back every 6 seconds at 60 fps.
-BOULDER_START_Y = -205
+BOULDER_START_Y = -267  # hall exit (-215) minus the boulder radius (52): never pokes out of the hall
 BOULDER_END_Y = -525
 BOULDER_SPEED = 6
 BOULDER_WAIT = 360 - (BOULDER_START_Y - BOULDER_END_Y) // BOULDER_SPEED
@@ -187,24 +187,26 @@ def level_surfaces():
 
 
 def body_hits(x, y, head):
-    # True if an explorer with this head height at (x, y) overlaps a pillar, wall, beam or block.
+    # How deep an explorer with this head height at (x, y) overlaps pillars, walls, beams and blocks.
+    # 0 means free; any overlap is > 0, so it also works as True/False.
     feet = player_z - level_floor
+    depth = 0
     for pillar_x in (-420, 420):
         for pillar_y in (-420, 420):
             if abs(x - pillar_x) < 48 and abs(y - pillar_y) < 48:
-                return True
+                depth += min(48 - abs(x - pillar_x), 48 - abs(y - pillar_y))
     for s in active_solids():
         if s[4] < feet + head and abs(x - s[0]) < s[2] / 2 + PLAYER_R and abs(y - s[1]) < s[3] / 2 + PLAYER_R:
-            return True
+            depth += min(s[2] / 2 + PLAYER_R - abs(x - s[0]), s[3] / 2 + PLAYER_R - abs(y - s[1]))
     for s in level_surfaces():
         if feet < s[5] - 6 and abs(x - s[1]) < s[3] + PLAYER_R and abs(y - s[2]) < s[4] + PLAYER_R:
-            return True
-    return False
+            depth += min(s[3] + PLAYER_R - abs(x - s[1]), s[4] + PLAYER_R - abs(y - s[2]))
+    return depth
 
 
 def move_blocked(x, y):
     if abs(x) > 500 or abs(y) > 500:
-        return True
+        return 10000  # deeper than any overlap: never walk out of the room
     head = HEAD_STAND
     if player_crouched:
         head = HEAD_CROUCH
@@ -213,11 +215,14 @@ def move_blocked(x, y):
 
 def blend_direction(facing, visual):
     # Walking direction of facing (0..3), eased from the previous facing while visual != 0.
-    now = DIRS[facing % 4]
+    # visual may cover several quick turns (up to 270); blend inside the 90 degree step it is in.
     if visual == 0:
-        return now
-    before = DIRS[(facing - (1 if visual > 0 else -1)) % 4]
-    t = abs(visual) / 90.0
+        return DIRS[facing % 4]
+    sign = 1 if visual > 0 else -1
+    steps = abs(visual) // 90
+    now = DIRS[(facing - sign * steps) % 4]
+    before = DIRS[(facing - sign * (steps + 1)) % 4]
+    t = (abs(visual) % 90) / 90.0
     return (now[0] * (1 - t) + before[0] * t, now[1] * (1 - t) + before[1] * t)
 
 
@@ -759,6 +764,8 @@ def keyboardListener(key, x, y):
     global jump_request, crouch_request, use_request, pause_request
     global map_request, key_finder_request, restart_request
     global camera_toggle_request
+    if paused and key in (b'w', b'W', b's', b'S', b'a', b'A', b'd', b'D', b' ', b'c', b'C'):
+        return  # movement pressed while paused must not fire when the game resumes
     if key == b'w' or key == b'W':
         move_request = 1
         move_frames = 9
@@ -826,6 +833,9 @@ def setupCamera():
             shake_x = -8
             shake_z = -8
 
+    # Follow the explorer, but not below the floor (game-over sink, pit drop).
+    body_z = max(player_z, level_floor)
+
     if game_won:
         camera_x = 120
         camera_y = 130
@@ -847,9 +857,9 @@ def setupCamera():
         eye_height = 125
         if player_crouched:
             eye_height = 85
-        camera_pos = (player_x + shake_x, player_y, player_z + eye_height + shake_z)
+        camera_pos = (player_x + shake_x, player_y, body_z + eye_height + shake_z)
         gluLookAt(camera_pos[0], camera_pos[1], camera_pos[2],
-                  player_x + look[0] * 120, player_y + look[1] * 120, player_z + eye_height - 5, 0, 0, 1)
+                  player_x + look[0] * 120, player_y + look[1] * 120, body_z + eye_height - 5, 0, 0, 1)
     else:
         # Behind the explorer; the arrow keys turn the camera around in 90 degree steps.
         sector = ((player_angle // 90) + camera_orbit) % 4
@@ -859,11 +869,11 @@ def setupCamera():
         # Keep the camera inside the room so it never looks through an outer wall.
         camera_x = max(-505, min(505, camera_x))
         camera_y = max(-505, min(505, camera_y))
-        camera_z = player_z + camera_height + shake_z
+        camera_z = body_z + camera_height + shake_z
         camera_x += shake_x
         camera_pos = (camera_x, camera_y, camera_z)
         gluLookAt(camera_x, camera_y, camera_z,
-                  player_x, player_y, player_z + 40, 0, 0, 1)
+                  player_x, player_y, body_z + 40, 0, 0, 1)
 
 
 def idle():
@@ -992,6 +1002,10 @@ def idle():
     if camera_toggle_request:
         first_person = not first_person
         camera_toggle_request = False
+    if first_person:
+        # The arrow keys only steer the third-person camera; ignore them in first person.
+        camera_turn_request = 0
+        camera_height_request = 0
     if camera_turn_request != 0:
         camera_orbit = (camera_orbit + camera_turn_request) % 4
         camera_turn_request = 0
@@ -1049,7 +1063,7 @@ def idle():
         # Turn: one press is one 90 degree step; turn_visual lets the body catch up smoothly.
         if turn_request != 0:
             player_angle = (player_angle + turn_request * 90) % 360
-            turn_visual = max(-90, min(90, turn_visual + turn_request * 90))
+            turn_visual = max(-270, min(270, turn_visual + turn_request * 90))
             turn_request = 0
 
         # Walk (slower while crouched). A move is refused only if it would walk into something.
@@ -1063,8 +1077,10 @@ def idle():
                 direction = DIRS[player_angle // 90]
                 next_x = player_x + direction[0] * move_step
                 next_y = player_y + direction[1] * move_step
-                # Already overlapping something (pushed block, respawn)? Let the explorer walk out.
-                if not move_blocked(next_x, next_y) or move_blocked(player_x, player_y):
+                # Already overlapping something (pushed block, moving platform)? Only moves that
+                # make the overlap smaller are allowed, so the explorer walks out, never deeper in.
+                blocked_next = move_blocked(next_x, next_y)
+                if blocked_next == 0 or blocked_next < move_blocked(player_x, player_y):
                     player_x = next_x
                     player_y = next_y
                     walk_phase += walk_direction * (9 if not player_crouched else 5)
@@ -1138,15 +1154,18 @@ def idle():
             if standing_surface == 0 and player_z > level_floor:
                 player_jumping = True
                 jump_velocity = 0
+    else:
+        # Falling to the next level, game over or won: drop movement input instead of queueing it.
+        move_frames = 0
+        turn_request = 0
+        jump_request = False
+        crouch_request = False
 
     # Camera swing: remember how far the third-person camera still has to turn.
     sector_now = ((player_angle // 90) + camera_orbit) % 4
     if sector_now != last_sector:
         sector_step = (sector_now - last_sector + 1) % 4 - 1
-        if sector_step == 2:
-            camera_visual = 0
-        else:
-            camera_visual = sector_step * 90
+        camera_visual = max(-270, min(270, camera_visual + sector_step * 90))
         last_sector = sector_now
     if camera_visual > 0:
         camera_visual -= 15
@@ -1211,7 +1230,7 @@ def idle():
         # Boulder run: the ball rolls down the hall toward the spawn point, then comes back.
         if boulder_wait > 0:
             boulder_wait -= 1
-            if boulder_wait == 90:
+            if boulder_wait == 90 and player_y < -100:
                 status_message = "A boulder is coming! Hide in a side gap."
                 status_frames = 120
         elif not boulder_active:
@@ -1250,16 +1269,17 @@ def idle():
                 if lives <= 0:
                     game_over = True
 
-        # Checkpoints: once past the hall, and once past the traps.
-        if not falling_to_next_level and player_z <= level_floor:
-            if player_y > 190 and checkpoint_y < 190:
-                checkpoint_x = 0
-                checkpoint_y = 190
-                status_message = "Checkpoint reached."
-                status_frames = 90
-            elif player_y > -190 and checkpoint_y < -190:
-                checkpoint_x = 0
-                checkpoint_y = -190
+        # Checkpoints: the room is split by the low beam (y 240) and the spike strip (y -100).
+        # Entering a zone, from either side, makes its safe spot (clear of every trap) the checkpoint.
+        if not falling_to_next_level and player_z == level_floor:
+            zone_x, zone_y = -300, -150  # south: spikes and boulder hall
+            if player_y > 240:
+                zone_x, zone_y = 0, 330  # north: landing spot and gate
+            elif player_y > -100:
+                zone_x, zone_y = -300, 40  # middle: blades and pit
+            if (zone_x, zone_y) != (checkpoint_x, checkpoint_y):
+                checkpoint_x = zone_x
+                checkpoint_y = zone_y
                 status_message = "Checkpoint reached."
                 status_frames = 90
 
