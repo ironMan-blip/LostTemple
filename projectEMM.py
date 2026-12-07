@@ -1101,7 +1101,8 @@ def idle():
                 standing_surface = 0
             jump_request = False
 
-        # Gravity and landing on blocks and platforms. A fall off an edge is a jump with speed 0,
+        # Gravity and landing on blocks and platforms. Edge margin = PLAYER_R, same as body_hits,
+        # so a fall off an edge never starts inside the block. A fall off an edge is a jump with speed 0,
         # so the explorer cannot jump again in mid-air.
         surfaces = level_surfaces()
         if player_jumping:
@@ -1113,7 +1114,7 @@ def idle():
             if falling:
                 for surface in surfaces:
                     top = level_floor + surface[5]
-                    if abs(player_x - surface[1]) < surface[3] + 8 and abs(player_y - surface[2]) < surface[4] + 8:
+                    if abs(player_x - surface[1]) < surface[3] + PLAYER_R and abs(player_y - surface[2]) < surface[4] + PLAYER_R:
                         if previous_z >= top and player_z <= top:
                             player_z = top
                             standing_surface = surface[0]
@@ -1131,7 +1132,7 @@ def idle():
                 held = False
                 for surface in surfaces:
                     if surface[0] == standing_surface:
-                        held = abs(player_x - surface[1]) < surface[3] + 8 and abs(player_y - surface[2]) < surface[4] + 8
+                        held = abs(player_x - surface[1]) < surface[3] + PLAYER_R and abs(player_y - surface[2]) < surface[4] + PLAYER_R
                 if not held:
                     standing_surface = 0
             if standing_surface == 0 and player_z > level_floor:
@@ -1236,7 +1237,7 @@ def idle():
                 damage_cooldown = 70
 
         # The boulder costs 1 life unless the explorer hides in a side gap.
-        if boulder_active and abs(player_x) < 80 and abs(player_y - boulder_y) < 60:
+        if boulder_active and not game_over and abs(player_x) < 80 and abs(player_y - boulder_y) < 60:
             if damage_cooldown == 0:
                 lives -= 1
                 camera_shake_frames = 24
