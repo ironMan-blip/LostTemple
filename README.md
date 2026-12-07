@@ -78,12 +78,12 @@ Each member builds 4 features and one shared job.
 
 ### Rafi – the explorer and the camera
 
-1. **Walk and turn** (W S A D) – the explorer walks and turns smoothly; arms and legs swing while walking. Cannot pass through walls, pillars or blocks. Built from a sphere head, cube body, cylinder limbs and a torch.
-2. **Jump** (Space) – jump with gravity; land on stone blocks and moving platforms. Falling into a pit costs a life and restores the checkpoint.
-3. **Crouch and boulder run** (C) – the explorer gets shorter and fits under low beams and the Level 3 blades; cannot stand up under a beam. In Level 3 a big stone ball rolls and spins down the hall toward the explorer, who must hide in a side gap. It returns every 6 seconds.
+1. **Walk and turn** (W S A D) – the explorer walks and turns smoothly; arms and legs swing while walking. Cannot pass through walls, pillars or blocks. Dressed as an explorer: brimmed hat, face, leather jacket over a khaki shirt, belt, trousers, boots, backpack with a bedroll, and a torch with a flickering flame. A soft shadow on the floor shrinks while jumping.
+2. **Jump** (Space) – jump with gravity; land on stone blocks and moving platforms. Falling into a pit (a deep stone shaft with a stone rim) costs a life and restores the checkpoint. Checkpoint runes on the Level 3 floor show which one is active (it glows and pulses).
+3. **Crouch and boulder run** (C) – the explorer gets shorter and fits under low beams and the Level 3 blades; cannot stand up under a beam. In Level 3 a big shaded stone ball with mossy rocks rolls and spins down the hall toward the explorer, kicking up dust, who must hide in a side gap. It returns every 6 seconds.
 4. **Camera** (arrow keys, V, right click) – third-person follow camera that orbits and changes height, a first-person view, and camera shake when the explorer is hit.
 
-**Shared job:** template setup and the rooms (floors, walls, pillars, low beams) for all 4 levels.
+**Shared job:** template setup and the rooms (floors, walls, pillars, low beams) for all 4 levels: grouted stone tiles, masonry walls with a gold frieze, wall torches whose light flickers on the stone, carved pillars, and a cave backdrop. The light is faked per vertex (cool ambient + wall torches + the explorer's torch), and only box faces turned to the camera are drawn, because the template has no lighting and no depth test.
 
 ### Fatema – Levels 1 and 2
 
@@ -210,12 +210,16 @@ classDiagram
 | Part | What it does |
 |---|---|
 | Globals at the top | Game, player, camera and per-level state |
-| `LEVEL_SOLIDS`, `LEVEL_COLLIDERS` | Room layout per level; one list drives both drawing and collision. A solid with bottom z > 0 is a low beam |
+| `LEVEL_SOLIDS`, `LEVEL_COLLIDERS`, `PILLARS`, `LEVEL_FLOORS` | Room layout per level; one list drives both drawing and collision. A solid with bottom z > 0 is a low beam |
+| `LEVEL_BLOCKERS` | Pillars + solids + colliders per level, built once for fast collision |
 | `active_solids()`, `level_surfaces()`, `body_hits()`, `move_blocked()` | Collision and standing surfaces |
-| `draw_shapes()`, `draw_explorer()` | All 3D drawing |
+| `light()`, `shade_box()`, `stone_face()`, `mortar_quad()` | Faked torchlight (cached per frame) and shaded boxes (only faces turned to the camera are drawn) |
+| `draw_rooms()`, `draw_floor()`, `draw_cavern()`, `draw_sconces()`, `draw_pit_shaft()`, `draw_checkpoints()` | Room drawing |
+| `draw_boulder()`, `draw_shapes()`, `draw_explorer()`, `draw_backpack()`, `draw_arm()` | All other 3D drawing, far to near |
 | `draw_text()` | 2D HUD text |
 | `keyboardListener()`, `specialKeyListener()`, `mouseListener()` | Input, queued as requests |
 | `setupCamera()` | Third-person, first-person and treasure-orbit camera, with shake |
-| `idle()` | The game loop: movement, physics, traps, boss, levels, scoring |
+| `update_explorer()`, `update_camera()`, `update_boulder_run()`, `hit_explorer()` | Rafi's per-frame updates: walk/jump/crouch, camera and shake, boulder, losing a life |
+| `idle()` | The game loop: calls the updates above, then traps, boss, levels, scoring |
 | `showScreen()` | Draws the scene and HUD each frame |
 | `main()` | GLUT window and callback setup |
