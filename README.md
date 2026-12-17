@@ -41,7 +41,7 @@ The window is 1000 x 800.
 The game has 4 levels:
 
 1. **Level 1** – find the 3 hidden golden keys. When all 3 are found, a stone arch rises and leads on.
-2. **Level 2** – open the big door with the keys. It is a trap: the floor breaks and the explorer falls to Level 3.
+2. **Level 2** – find the way through a maze (dead ends, loops, low beams to crouch under) and open the big door with the keys. It is a trap: the floor breaks and the explorer falls to Level 3.
 3. **Level 3** – get past the blades, spikes, pit and rolling boulder, and beat the ghost boss with fireballs. The gate to Level 4 then opens.
 4. **Level 4** – open the treasure chest to win.
 

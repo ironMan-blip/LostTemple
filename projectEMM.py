@@ -137,9 +137,93 @@ LEVEL_SOLIDS = [
     # Level 1: two low dividers split the entry hall into zones.
     [(-230, -170, 220, 24, 0, 110),
      (430, 40, 24, 200, 0, 110)],
-    # Level 2: an antechamber and a corridor that leads to the big door.
-    [(-345, -120, 330, 24, 0, 150), (345, -120, 330, 24, 0, 150),
-     (-190, 250, 24, 300, 0, 150), (190, 250, 24, 300, 0, 150)],
+    # Level 2: a 10 x 10 maze of 100 unit cells; the explorer starts in the middle (-50, -150).
+    # Generated once from a fixed seed: the shortest route is 46 cells with 4 low beams on it,
+    # there are about 45 dead ends, and 9 loops so following one wall never reaches the door room.
+    [(-400, -250, 24, 124, 0, 150),
+     (-450, 0, 124, 24, 0, 150),
+     (-400, -50, 24, 124, 0, 150),
+     (-400, 250, 24, 124, 0, 150),
+     (-300, -350, 24, 124, 0, 150),
+     (-350, -200, 124, 24, 0, 150),
+     (-300, -250, 24, 124, 0, 150),
+     (-300, -150, 24, 124, 0, 150),
+     (-300, -50, 24, 124, 0, 150),
+     (-350, 100, 124, 24, 0, 150),
+     (-300, 50, 24, 124, 0, 150),
+     (-300, 450, 24, 124, 0, 150),
+     (-250, -400, 124, 24, 0, 150),
+     (-250, -300, 124, 24, 0, 150),
+     (-200, -150, 24, 124, 0, 150),
+     (-200, -50, 24, 124, 0, 150),
+     (-250, 100, 124, 24, 0, 150),
+     (-200, 250, 24, 124, 0, 150),
+     (-200, 350, 24, 124, 0, 150),
+     (-100, -450, 24, 124, 0, 150),
+     (-150, -300, 124, 24, 0, 150),
+     (-150, -200, 124, 24, 0, 150),
+     (-100, -50, 24, 124, 0, 150),
+     (-100, 50, 24, 124, 0, 150),
+     (-100, 150, 24, 124, 0, 150),
+     (-100, 250, 24, 124, 0, 150),
+     (-100, 350, 24, 124, 0, 150),
+     (-100, 450, 24, 124, 0, 150),
+     (-50, -400, 124, 24, 0, 150),
+     (-50, -300, 124, 24, 0, 150),
+     (-50, -200, 124, 24, 0, 150),
+     (0, -150, 24, 124, 0, 150),
+     (-50, 0, 124, 24, 0, 150),
+     (0, 50, 24, 124, 0, 150),
+     (50, -400, 124, 24, 0, 150),
+     (50, -300, 124, 24, 0, 150),
+     (100, -250, 24, 124, 0, 150),
+     (100, -150, 24, 124, 0, 150),
+     (50, 0, 124, 24, 0, 150),
+     (100, -50, 24, 124, 0, 150),
+     (50, 200, 124, 24, 0, 150),
+     (100, 150, 24, 124, 0, 150),
+     (50, 300, 124, 24, 0, 150),
+     (100, 250, 24, 124, 0, 150),
+     (100, 350, 24, 124, 0, 150),
+     (100, 450, 24, 124, 0, 150),
+     (150, -400, 124, 24, 0, 150),
+     (150, -300, 124, 24, 0, 150),
+     (200, -250, 24, 124, 0, 150),
+     (200, -150, 24, 124, 0, 150),
+     (200, -50, 24, 124, 0, 150),
+     (200, 50, 24, 124, 0, 150),
+     (150, 200, 124, 24, 0, 150),
+     (200, 350, 24, 124, 0, 150),
+     (250, -300, 124, 24, 0, 150),
+     (300, -350, 24, 124, 0, 150),
+     (300, -150, 24, 124, 0, 150),
+     (300, -50, 24, 124, 0, 150),
+     (250, 100, 124, 24, 0, 150),
+     (300, 150, 24, 124, 0, 150),
+     (400, -350, 24, 124, 0, 150),
+     (350, -200, 124, 24, 0, 150),
+     (400, -250, 24, 124, 0, 150),
+     (350, 0, 124, 24, 0, 150),
+     (350, 100, 124, 24, 0, 150),
+     (350, 300, 124, 24, 0, 150),
+     (450, 200, 124, 24, 0, 150),
+     (-400, -450, 24, 124, 0, 150),
+     (-450, -400, 124, 24, 0, 150),
+     (400, -450, 24, 124, 0, 150),
+     (450, -400, 124, 24, 0, 150),
+     (-400, 450, 24, 124, 0, 150),
+     (-450, 400, 124, 24, 0, 150),
+     (400, 450, 24, 124, 0, 150),
+     (450, 400, 124, 24, 0, 150),
+     (350, -400, 100, 24, 112, 142),
+     (-350, -100, 100, 24, 112, 142),
+     (100, 50, 24, 100, 112, 142),
+     (350, 200, 100, 24, 112, 142),
+     (-50, -100, 100, 24, 112, 142),
+     (-200, -350, 24, 100, 112, 142),
+     (-200, -250, 24, 100, 112, 142),
+     (400, 350, 24, 100, 112, 142),
+     (-250, 400, 100, 24, 112, 142)],
     # Level 3: boulder hall (x -102..102, y -522..-215) with a hiding gap on each side,
     # a low beam over the hall exit, and a second low beam across the room.
     [(-102, -481, 24, 82, 0, 150), (-102, -287, 24, 145, 0, 150),
@@ -632,7 +716,9 @@ def draw_rooms():
 
     # Inner walls and low beams of this level's layout (same list the explorer collides with).
     inner = (wall[0] * 1.2, wall[1] * 1.2, wall[2] * 1.2)
-    for solid in LEVEL_SOLIDS[game_level]:
+    # Far to near from the camera, so a near maze wall paints over the ones behind it.
+    by_distance = sorted(LEVEL_SOLIDS[game_level], key=lambda s: -((s[0] - camera_pos[0]) ** 2 + (s[1] - camera_pos[1]) ** 2))
+    for solid in by_distance:
         if solid[4] > 0:
             shade_box(solid[0], solid[1], level_floor + solid[4], solid[2], solid[3], solid[5] - solid[4],
                       (0.50, 0.32, 0.15), camera_pos)
@@ -1862,8 +1948,8 @@ def idle():
             elif keys_found[0] and keys_found[1] and keys_found[2] and abs(player_x) < 120 and player_y < -455:
                 game_level = 2
                 level_floor = -220
-                player_x = -300
-                player_y = -430
+                player_x = -50
+                player_y = -150
                 player_z = level_floor
                 checkpoint_x = player_x
                 checkpoint_y = player_y
@@ -1960,7 +2046,7 @@ def showScreen():
     if game_level == 1:
         draw_text(12, 718, "Find keys: break pot, solve block puzzle, jump onto the high block.")
     elif game_level == 2:
-        draw_text(12, 718, "Press E at the big door when all 3 keys are collected.")
+        draw_text(12, 718, "Find the way through the maze to the big door. Crouch (C) under low beams.")
     elif game_level == 3:
         draw_text(12, 718, "Dodge blades/spikes/boulder. Left click fireballs at the ghost.")
         draw_text(12, 692, "Ghost health: " + str(ghost_health) + "/10")
