@@ -746,12 +746,43 @@ def draw_rooms():
     draw_blockers(False)
 
 
-def hides_explorer(cx, cy, sx, sy):
-    # Does this box (centre, size) stand on the camera-to-explorer line, seen from above?
+view_targets = []  # (x, y) of every object drawn this frame that a pillar, wall or beam can hide
+draw_pass = 'near'  # draw_objects pass: 'list' records view_targets, 'far' hidden objects, 'near' the rest
+
+
+def view_hidden(x, y):
+    # Does a pillar, inner wall or beam stand between the camera and (x, y)?
+    for pillar_x, pillar_y in PILLARS:
+        if hides(pillar_x, pillar_y, 80, 80, x, y):
+            return True
+    for solid in LEVEL_SOLIDS[game_level]:
+        if hides(solid[0], solid[1], solid[2], solid[3], x, y):
+            return True
+    return False
+
+
+def shown(x, y):
+    # Is the object at (x, y) drawn in this pass? With no depth test, objects hidden behind a
+    # blocker are drawn before it ('far'), all others after it ('near').
+    if draw_pass == 'list':
+        view_targets.append((x, y))
+        return False
+    return view_hidden(x, y) == (draw_pass == 'far')
+
+
+def hides_target(cx, cy, sx, sy):
+    for target in view_targets:
+        if hides(cx, cy, sx, sy, target[0], target[1]):
+            return True
+    return False
+
+
+def hides(cx, cy, sx, sy, tx, ty):
+    # Does this box (centre, size) stand on the camera-to-(tx, ty) line, seen from above?
     # Slab test: clip the segment's 0..1 range to the box along x, then along y.
     t0 = 0.0
     t1 = 1.0
-    for start, end, centre, half in ((camera_pos[0], player_x, cx, sx / 2), (camera_pos[1], player_y, cy, sy / 2)):
+    for start, end, centre, half in ((camera_pos[0], tx, cx, sx / 2), (camera_pos[1], ty, cy, sy / 2)):
         d = end - start
         if d == 0:
             if abs(start - centre) >= half:
@@ -765,13 +796,13 @@ def hides_explorer(cx, cy, sx, sy):
 
 
 def draw_blockers(in_front):
-    # Pillars, inner walls and beams. With no depth test the explorer is painted last, so the ones
-    # between camera and explorer (in_front=True) are drawn again after it instead of before.
+    # Pillars, inner walls and beams. With no depth test, the ones between the camera and an
+    # object or the explorer (in_front=True) are drawn after the hidden objects instead of before.
     gold = (0.78, 0.60, 0.26)
     wall = WALL_COLORS[game_level]
     pillar = (0.50, 0.44, 0.36)
     for pillar_x, pillar_y in PILLARS:
-        if hides_explorer(pillar_x, pillar_y, 80, 80) != in_front:
+        if hides_target(pillar_x, pillar_y, 80, 80) != in_front:
             continue
         shade_box(pillar_x, pillar_y, level_floor, 72, 72, 14, (0.40, 0.35, 0.29), camera_pos)
         shade_box(pillar_x, pillar_y, level_floor + 14, 54, 54, 122, pillar, camera_pos, True, True)
@@ -783,7 +814,7 @@ def draw_blockers(in_front):
     # Far to near from the camera, so a near maze wall paints over the ones behind it.
     by_distance = sorted(LEVEL_SOLIDS[game_level], key=lambda s: -((s[0] - camera_pos[0]) ** 2 + (s[1] - camera_pos[1]) ** 2))
     for solid in by_distance:
-        if hides_explorer(solid[0], solid[1], solid[2], solid[3]) != in_front:
+        if hides_target(solid[0], solid[1], solid[2], solid[3]) != in_front:
             continue
         if solid[4] > 0:
             shade_box(solid[0], solid[1], level_floor + solid[4], solid[2], solid[3], solid[5] - solid[4],
@@ -885,12 +916,27 @@ def draw_text(x, y, text, font=GLUT_BITMAP_HELVETICA_18):
 
 
 def draw_shapes():
+    # No depth test, so painter's order: blockers that hide nothing, objects hidden behind a
+    # blocker, the blockers in front of them, then every object nothing hides.
+    global draw_pass
+    view_targets.clear()
+    draw_pass = 'list'
+    draw_objects()
     draw_rooms()
+    draw_pass = 'far'
+    draw_objects()
+    draw_blockers(True)
+    draw_pass = 'near'
+    draw_objects()
 
+
+def draw_objects():
     # Level 1 puzzle objects.
     if game_level == 1:
         # Pot with a key hidden inside.
-        if not pot_broken:
+        if not shown(pot_x, pot_y):
+            pass
+        elif not pot_broken:
             glColor3f(0.54, 0.22, 0.12)
             glPushMatrix()
             glTranslatef(pot_x, pot_y, level_floor + 5)
@@ -910,6 +956,8 @@ def draw_shapes():
 
         # Buttons and pushable blocks.
         for button_x in (-100, 100):
+            if not shown(button_x, 200):
+                continue
             glColor3f(0.70, 0.56, 0.20)
             glPushMatrix()
             glTranslatef(button_x, 200, level_floor + 7)
@@ -923,6 +971,8 @@ def draw_shapes():
             else:
                 object_x = block_b_x
                 object_y = block_b_y
+            if not shown(object_x, object_y):
+                continue
             glColor3f(0.45, 0.45, 0.43)
             glPushMatrix()
             glTranslatef(object_x, object_y, level_floor + 42)
@@ -931,7 +981,7 @@ def draw_shapes():
             glPopMatrix()
 
         # Secret wall slides upward when both blocks reach their buttons.
-        if not secret_wall_open or secret_wall_slide < 150:
+        if (not secret_wall_open or secret_wall_slide < 150) and shown(0, 285):
             glColor3f(0.34, 0.32, 0.30)
             glPushMatrix()
             glTranslatef(0, 285, level_floor + 80 + secret_wall_slide)
@@ -940,33 +990,39 @@ def draw_shapes():
             glPopMatrix()
 
         # High block and moving platform.
-        glColor3f(0.46, 0.46, 0.44)
-        glPushMatrix()
-        glTranslatef(high_block_x, high_block_y, level_floor + 40)
-        glScalef(110, 110, 80)
-        glutSolidCube(1)
-        glPopMatrix()
-        glColor3f(0.34, 0.56, 0.58)
-        glPushMatrix()
-        glTranslatef(moving_platform_x, -260, level_floor + 18)
-        glScalef(130, 90, 28)
-        glutSolidCube(1)
-        glPopMatrix()
+        if shown(high_block_x, high_block_y):
+            glColor3f(0.46, 0.46, 0.44)
+            glPushMatrix()
+            glTranslatef(high_block_x, high_block_y, level_floor + 40)
+            glScalef(110, 110, 80)
+            glutSolidCube(1)
+            glPopMatrix()
+        if shown(moving_platform_x, -260):
+            glColor3f(0.34, 0.56, 0.58)
+            glPushMatrix()
+            glTranslatef(moving_platform_x, -260, level_floor + 18)
+            glScalef(130, 90, 28)
+            glutSolidCube(1)
+            glPopMatrix()
 
         # Exit arch at the south side: low stubs until all 3 keys are found, then it rises.
         arch_height = 30 + arch_rise
         glColor3f(0.63, 0.51, 0.28)
         for side_x in (-80, 80):
+            if not shown(side_x, -505):
+                continue
             glPushMatrix()
             glTranslatef(side_x, -505, level_floor + arch_height / 2)
             glScalef(32, 42, arch_height)
             glutSolidCube(1)
             glPopMatrix()
-        glPushMatrix()
-        glTranslatef(0, -505, level_floor + arch_height - 2)
-        glScalef(190, 42, 28)
-        glutSolidCube(1)
-        glPopMatrix()
+        if shown(0, -505):
+            glColor3f(0.63, 0.51, 0.28)
+            glPushMatrix()
+            glTranslatef(0, -505, level_floor + arch_height - 2)
+            glScalef(190, 42, 28)
+            glutSolidCube(1)
+            glPopMatrix()
 
         # Three spinning golden keys.
         for key_index in range(3):
@@ -988,7 +1044,7 @@ def draw_shapes():
                 key_x = high_block_x
                 key_y = high_block_y
                 key_z = level_floor + 112 + bob
-            if show_key:
+            if show_key and shown(key_x, key_y):
                 glColor3f(1.0, 0.79, 0.10)
                 glPushMatrix()
                 glTranslatef(key_x, key_y, key_z)
@@ -1009,7 +1065,7 @@ def draw_shapes():
                 glPopMatrix()
                 glPopMatrix()
             if key_finder_frames > 0 and not keys_found[key_index]:
-                if key_index == 0:
+                if key_index == 0 and shown(pot_x, pot_y):
                     beam_x = pot_x
                     beam_y = pot_y
                     beam_z = level_floor
@@ -1018,21 +1074,22 @@ def draw_shapes():
                     glTranslatef(beam_x, beam_y, beam_z)
                     gluCylinder(quadric, 8, 2, 185, 8, 1)
                     glPopMatrix()
-                if key_index == 1:
+                if key_index == 1 and shown(0, 355):
                     glColor3f(1.0, 0.92, 0.25)
                     glPushMatrix()
                     glTranslatef(0, 355, level_floor)
                     gluCylinder(quadric, 8, 2, 185, 8, 1)
                     glPopMatrix()
-                if key_index == 2:
+                if key_index == 2 and shown(high_block_x, high_block_y):
                     glColor3f(1.0, 0.92, 0.25)
                     glPushMatrix()
                     glTranslatef(high_block_x, high_block_y, level_floor)
                     gluCylinder(quadric, 8, 2, 205, 8, 1)
                     glPopMatrix()
 
-    # Level 2 double door and its trap.
-    if game_level == 2:
+    # Level 2 double door and its trap: always drawn after the maze walls, so the door shows
+    # through them as the goal to head for.
+    if game_level == 2 and draw_pass == 'near':
         if key_finder_frames > 0:
             # Q cheat: glowing stones along the way to the door (drawn last, so seen through walls).
             glColor3f(1.0, 0.92, 0.25)
@@ -1092,6 +1149,8 @@ def draw_shapes():
             else:
                 blade_x = 250
                 blade_angle = blade3_angle
+            if not shown(blade_x, 140):
+                continue
             glColor3f(0.48, 0.48, 0.51)
             glPushMatrix()
             glTranslatef(blade_x, 140, level_floor + 175)
@@ -1108,16 +1167,18 @@ def draw_shapes():
             if 90 <= spike_cycle <= 140:
                 spike_height = 72
             spike_x = (spike_index - 2) * 60
+            if not shown(spike_x, -150):
+                continue
             glColor3f(0.64, 0.65, 0.67)
             glPushMatrix()
             glTranslatef(spike_x, -150, level_floor + 2)
             gluCylinder(quadric, 20, 0, spike_height, 8, 1)
             glPopMatrix()
 
-        if boulder_active:
+        if boulder_active and shown(0, boulder_y):
             draw_boulder()
 
-        if ghost_health > 0:
+        if ghost_health > 0 and shown(ghost_x, ghost_y):
             if ghost_health <= 3:
                 glColor3f(0.73, 0.16, 0.55)
             else:
@@ -1157,26 +1218,29 @@ def draw_shapes():
         # Gate to Level 4 opens when the ghost is defeated.
         glColor3f(0.45, 0.35, 0.22)
         for gate_x in (-80, 80):
+            if not shown(gate_x, 500):
+                continue
             glPushMatrix()
             glTranslatef(gate_x, 500, level_floor + 95)
             glScalef(28, 35, 190)
             glutSolidCube(1)
             glPopMatrix()
-        glPushMatrix()
-        glTranslatef(0, 500, level_floor + 188)
-        glScalef(190, 35, 25)
-        glutSolidCube(1)
-        glPopMatrix()
-        if ghost_health > 0:
-            glColor3f(0.22, 0.20, 0.20)
+        if shown(0, 500):
             glPushMatrix()
-            glTranslatef(0, 500, level_floor + 88)
-            glScalef(132, 12, 176)
+            glTranslatef(0, 500, level_floor + 188)
+            glScalef(190, 35, 25)
             glutSolidCube(1)
             glPopMatrix()
+            if ghost_health > 0:
+                glColor3f(0.22, 0.20, 0.20)
+                glPushMatrix()
+                glTranslatef(0, 500, level_floor + 88)
+                glScalef(132, 12, 176)
+                glutSolidCube(1)
+                glPopMatrix()
 
     # Level 4 treasure chest and its primitive coin effects.
-    if game_level == 4:
+    if game_level == 4 and shown(120, 130):
         glColor3f(0.35, 0.20, 0.09)
         glPushMatrix()
         glTranslatef(120, 130, level_floor + 38)
@@ -1210,6 +1274,8 @@ def draw_shapes():
 
     # Fireballs in flight.
     for ball in fireballs:
+        if not shown(ball[0], ball[1]):
+            continue
         glColor3f(1.0, 0.30, 0.04)
         glPushMatrix()
         glTranslatef(ball[0], ball[1], ball[2])
@@ -1218,9 +1284,8 @@ def draw_shapes():
 
     # Explorer built from the allowed sphere, cube, and cylinder primitives.
     # Hidden in first person (no depth test: the body would cover the whole view).
-    if not first_person or game_won:
+    if (not first_person or game_won) and shown(player_x, player_y):
         draw_explorer()
-    draw_blockers(True)
 
 
 SKIN = (0.86, 0.66, 0.46)
@@ -1833,12 +1898,12 @@ def idle():
         if key_finder_cooldown == 0:
             key_finder_frames = 300
             key_finder_cooldown = 1200
-            status_message = "Key finder active for 5 seconds."
+            status_message = "Cheat (Q): key finder active for 5 seconds."
             if game_level == 2:
-                status_message = "Path finder: follow the glowing stones for 5 seconds."
+                status_message = "Cheat (Q): follow the glowing stones for 5 seconds."
             status_frames = 150
         else:
-            status_message = "Key finder is recharging."
+            status_message = "Cheat (Q) is recharging."
             status_frames = 120
         key_finder_request = False
     if key_finder_frames > 0:
@@ -2150,7 +2215,7 @@ def showScreen():
     if game_level == 1:
         draw_text(12, 718, "Find keys: break pot, solve block puzzle, jump onto the high block.")
     elif game_level == 2:
-        draw_text(12, 718, "Find the way through the maze to the big door. Crouch (C) under low beams. Q shows the path.")
+        draw_text(12, 718, "Find the way through the maze to the big door. Crouch (C) under low beams. Q cheat shows the path.")
     elif game_level == 3:
         draw_text(12, 718, "Dodge blades/spikes/boulder. Left click fireballs at the ghost.")
         draw_text(12, 692, "Ghost health: " + str(ghost_health) + "/10")
@@ -2160,7 +2225,7 @@ def showScreen():
     if status_frames > 0:
         draw_text(12, 668, status_message)
     if key_finder_cooldown > 0:
-        draw_text(12, 642, "Key finder recharge: " + str(key_finder_cooldown // 60 + 1) + " sec")
+        draw_text(12, 642, "Cheat (Q) recharge: " + str(key_finder_cooldown // 60 + 1) + " sec")
     if map_visible:
         draw_text(700, 770, "MAP")
         draw_text(700, 744, "Explorer: " + str(player_x) + ", " + str(player_y))
@@ -2175,7 +2240,7 @@ def showScreen():
         else:
             draw_text(700, 718, "Treasure chest: east")
 
-    draw_text(12, 36, "W/S move  A/D turn  Space jump  C crouch  E use  Q key finder  M map  P pause  V view  R restart")
+    draw_text(12, 36, "W/S move  A/D turn  Space jump  C crouch  E use  Q cheat  M map  P pause  V view  R restart")
     draw_text(12, 12, "Arrow keys move camera | Right click changes view | Left click throws fireball in Level 3")
     if paused:
         draw_text(430, 410, "PAUSED")
