@@ -56,7 +56,7 @@ The explorer has **5 lives**. Level, Lives, Keys and Score show at the top-left.
 | Space | Jump |
 | C | Crouch on / off |
 | E | Use: break a pot, take a key, push a block, open the door, open the chest |
-| Q | Key finder: light beams over hidden keys for 5 s (20 s recharge) |
+| Q | Key finder: light beams over hidden keys for 5 s (20 s recharge); in Level 2 it lights the path to the door instead |
 | M | Show / hide the map |
 | P | Pause / resume |
 | V or right click | Switch first-person / third-person view |

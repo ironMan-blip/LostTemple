@@ -312,6 +312,39 @@ def move_blocked(x, y):
     return body_hits(x, y, HEAD_CROUCH if player_crouched else HEAD_STAND)
 
 
+def maze_path(x, y):
+    # Level 2 Q cheat: cell centres of the shortest way from (x, y) to the door, found by a
+    # breadth-first search over the 100 unit maze cells. Beams do not block: the explorer crouches.
+    def cell(i, j):
+        return (-450 + 100 * i, -450 + 100 * j)
+
+    def open_between(a, b):
+        mid_x = (a[0] + b[0]) / 2
+        mid_y = (a[1] + b[1]) / 2
+        for s in LEVEL_SOLIDS[2]:
+            if s[4] == 0 and abs(mid_x - s[0]) < s[2] / 2 and abs(mid_y - s[1]) < s[3] / 2:
+                return False
+        return True
+
+    start = (min(9, max(0, int((x + 500) // 100))), min(9, max(0, int((y + 500) // 100))))
+    came_from = {start: None}
+    queue = [start]
+    for here in queue:  # the list grows while it is walked: a plain FIFO queue
+        if abs(cell(*here)[0]) < 125 and cell(*here)[1] > 330:
+            path = []
+            while here is not None:
+                path.append(cell(*here))
+                here = came_from[here]
+            return path[::-1]
+        for d in DIRS:
+            there = (here[0] + d[0], here[1] + d[1])
+            if 0 <= there[0] < 10 and 0 <= there[1] < 10 and there not in came_from \
+                    and open_between(cell(*here), cell(*there)):
+                came_from[there] = here
+                queue.append(there)
+    return []
+
+
 def toward_zero(value, step):
     # One easing step: value moves step closer to 0, never past it.
     if value > 0:
@@ -966,6 +999,18 @@ def draw_shapes():
 
     # Level 2 double door and its trap.
     if game_level == 2:
+        if key_finder_frames > 0:
+            # Q cheat: glowing stones along the way to the door (drawn last, so seen through walls).
+            glColor3f(1.0, 0.92, 0.25)
+            path = maze_path(player_x, player_y)
+            for k in range(1, len(path)):
+                for t in (0.0, 0.5):
+                    glPushMatrix()
+                    glTranslatef(path[k - 1][0] + (path[k][0] - path[k - 1][0]) * t,
+                                 path[k - 1][1] + (path[k][1] - path[k - 1][1]) * t, level_floor + 6)
+                    glScalef(14, 14, 8)
+                    glutSolidCube(1)
+                    glPopMatrix()
         glColor3f(0.49, 0.37, 0.20)
         glPushMatrix()
         glTranslatef(-48, 440, level_floor + 95)
@@ -1745,6 +1790,8 @@ def idle():
             key_finder_frames = 300
             key_finder_cooldown = 1200
             status_message = "Key finder active for 5 seconds."
+            if game_level == 2:
+                status_message = "Path finder: follow the glowing stones for 5 seconds."
             status_frames = 150
         else:
             status_message = "Key finder is recharging."
@@ -2046,7 +2093,7 @@ def showScreen():
     if game_level == 1:
         draw_text(12, 718, "Find keys: break pot, solve block puzzle, jump onto the high block.")
     elif game_level == 2:
-        draw_text(12, 718, "Find the way through the maze to the big door. Crouch (C) under low beams.")
+        draw_text(12, 718, "Find the way through the maze to the big door. Crouch (C) under low beams. Q shows the path.")
     elif game_level == 3:
         draw_text(12, 718, "Dodge blades/spikes/boulder. Left click fireballs at the ghost.")
         draw_text(12, 692, "Ghost health: " + str(ghost_health) + "/10")
