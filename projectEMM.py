@@ -739,9 +739,36 @@ def draw_rooms():
         stone_face(side[0], side[1], -522.5, 522.5, wall_top - 32, wall_top - 22, gold, side[2], True, False)
     glEnd()
     draw_sconces()
+    draw_blockers(False)
 
+
+def hides_explorer(cx, cy, sx, sy):
+    # Does this box (centre, size) stand on the camera-to-explorer line, seen from above?
+    # Slab test: clip the segment's 0..1 range to the box along x, then along y.
+    t0 = 0.0
+    t1 = 1.0
+    for start, end, centre, half in ((camera_pos[0], player_x, cx, sx / 2), (camera_pos[1], player_y, cy, sy / 2)):
+        d = end - start
+        if d == 0:
+            if abs(start - centre) >= half:
+                return False
+            continue
+        a = (centre - half - start) / d
+        b = (centre + half - start) / d
+        t0 = max(t0, min(a, b))
+        t1 = min(t1, max(a, b))
+    return t0 < t1
+
+
+def draw_blockers(in_front):
+    # Pillars, inner walls and beams. With no depth test the explorer is painted last, so the ones
+    # between camera and explorer (in_front=True) are drawn again after it instead of before.
+    gold = (0.78, 0.60, 0.26)
+    wall = WALL_COLORS[game_level]
     pillar = (0.50, 0.44, 0.36)
     for pillar_x, pillar_y in PILLARS:
+        if hides_explorer(pillar_x, pillar_y, 80, 80) != in_front:
+            continue
         shade_box(pillar_x, pillar_y, level_floor, 72, 72, 14, (0.40, 0.35, 0.29), camera_pos)
         shade_box(pillar_x, pillar_y, level_floor + 14, 54, 54, 122, pillar, camera_pos, True, True)
         shade_box(pillar_x, pillar_y, level_floor + 136, 62, 62, 7, gold, camera_pos)
@@ -752,6 +779,8 @@ def draw_rooms():
     # Far to near from the camera, so a near maze wall paints over the ones behind it.
     by_distance = sorted(LEVEL_SOLIDS[game_level], key=lambda s: -((s[0] - camera_pos[0]) ** 2 + (s[1] - camera_pos[1]) ** 2))
     for solid in by_distance:
+        if hides_explorer(solid[0], solid[1], solid[2], solid[3]) != in_front:
+            continue
         if solid[4] > 0:
             shade_box(solid[0], solid[1], level_floor + solid[4], solid[2], solid[3], solid[5] - solid[4],
                       (0.50, 0.32, 0.15), camera_pos)
@@ -1178,6 +1207,7 @@ def draw_shapes():
     # Hidden in first person (no depth test: the body would cover the whole view).
     if not first_person or game_won:
         draw_explorer()
+    draw_blockers(True)
 
 
 SKIN = (0.86, 0.66, 0.46)
