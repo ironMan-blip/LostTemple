@@ -78,8 +78,12 @@ high_block_x = 320
 high_block_y = -150
 moving_platform_x = 100
 moving_platform_direction = 1
+arch_rise = 0  # the exit arch grows out of the floor once all 3 keys are found
+ARCH_UP = 160
 
 # Level 2: door and falling floor.
+# door_angle is the door's clock: 0..30 the keys fly into the keyholes, 30..50 they glow,
+# 50..142 the halves swing open (angle - 50), then the floor tiles fall.
 door_opening = False
 door_angle = 0
 trap_tiles = 0
@@ -949,16 +953,17 @@ def draw_shapes():
         glutSolidCube(1)
         glPopMatrix()
 
-        # Entry arch at the south side.
+        # Exit arch at the south side: low stubs until all 3 keys are found, then it rises.
+        arch_height = 30 + arch_rise
         glColor3f(0.63, 0.51, 0.28)
         for side_x in (-80, 80):
             glPushMatrix()
-            glTranslatef(side_x, -505, level_floor + 95)
-            glScalef(32, 42, 190)
+            glTranslatef(side_x, -505, level_floor + arch_height / 2)
+            glScalef(32, 42, arch_height)
             glutSolidCube(1)
             glPopMatrix()
         glPushMatrix()
-        glTranslatef(0, -505, level_floor + 188)
+        glTranslatef(0, -505, level_floor + arch_height - 2)
         glScalef(190, 42, 28)
         glutSolidCube(1)
         glPopMatrix()
@@ -1040,32 +1045,40 @@ def draw_shapes():
                     glScalef(14, 14, 8)
                     glutSolidCube(1)
                     glPopMatrix()
-        glColor3f(0.49, 0.37, 0.20)
-        glPushMatrix()
-        glTranslatef(-48, 440, level_floor + 95)
-        glRotatef(-door_angle, 0, 0, 1)
-        glScalef(86, 30, 185)
-        glutSolidCube(1)
-        glPopMatrix()
-        glPushMatrix()
-        glTranslatef(48, 440, level_floor + 95)
-        glRotatef(door_angle, 0, 0, 1)
-        glScalef(86, 30, 185)
-        glutSolidCube(1)
-        glPopMatrix()
-        for hole_x in (-46, 0, 46):
-            glColor3f(1.0, 0.79, 0.10)
-            glPushMatrix()
-            glTranslatef(hole_x, 420, level_floor + 65)
-            glScalef(14, 12, 14)
-            glutSolidCube(1)
-            glPopMatrix()
+        # The wall behind the door first: with no depth test it would paint over the door.
         glColor3f(0.40, 0.40, 0.42)
         glPushMatrix()
         glTranslatef(0, 500, level_floor + 90)
         glScalef(260, 70, 180)
         glutSolidCube(1)
         glPopMatrix()
+        # Door halves swing toward the explorer on hinges at their outer edges (x -91 and 91).
+        swing = max(0, door_angle - 50)
+        glColor3f(0.49, 0.37, 0.20)
+        for hinge in (-1, 1):
+            glPushMatrix()
+            glTranslatef(hinge * 91, 440, level_floor + 95)
+            glRotatef(hinge * swing, 0, 0, 1)
+            glTranslatef(-hinge * 43, 0, 0)
+            glScalef(86, 30, 185)
+            glutSolidCube(1)
+            glPopMatrix()
+        # Keyholes. Using the door makes the 3 keys fly from the explorer into them and glow.
+        if door_angle <= 50:
+            t = min(1.0, door_angle / 30.0) if door_opening else 1.0
+            for hole_x in (-46, 0, 46):
+                if not door_opening:
+                    glColor3f(0.10, 0.08, 0.05)
+                elif t < 1 or frame_count % 10 < 5:
+                    glColor3f(1.0, 0.79, 0.10)
+                else:
+                    glColor3f(1.0, 0.97, 0.60)
+                glPushMatrix()
+                glTranslatef(player_x + (hole_x - player_x) * t, player_y + (420 - player_y) * t,
+                             player_z + 80 + (level_floor - 15 - player_z) * t)
+                glScalef(14, 12, 14)
+                glutSolidCube(1)
+                glPopMatrix()
 
     # Level 3: swinging blades, spike strip, boulder, and ghost boss.
     if game_level == 3:
@@ -1232,8 +1245,6 @@ def draw_explorer():
         leg_bend = 35
 
     arm_swing = walk_phase
-    if game_won and arms_raise < 70:
-        arm_swing = -55
 
     # The camera in the explorer's own frame (x right, y forward, z up from the hips):
     # with no depth test, parts nearer the camera must be drawn last.
@@ -1354,7 +1365,9 @@ def draw_arm(side, torso_height, arm_swing):
     glTranslatef(side * 25, 0, torso_height - 8)
     glColor3f(JACKET[0], JACKET[1], JACKET[2])
     gluSphere(quadric, 9, 10, 8)
-    if side == 1:
+    if game_won:
+        glRotatef(min(arms_raise * 3, 165), 1, 0, 0)  # both arms rise over the head and stay up
+    elif side == 1:
         glRotatef(35 - arm_swing * 0.3, 1, 0, 0)
     else:
         glRotatef(arm_swing * 0.8, 1, 0, 0)
@@ -1469,9 +1482,9 @@ def setupCamera():
     body_z = max(player_z, level_floor)
 
     if game_won:
-        # Circle the chest: 270 units behind it, one side per camera_orbit step.
+        # Circle the chest: 190 units behind it (inside the chamber walls), one side per camera_orbit step.
         side = DIRS[camera_orbit]
-        camera_pos = (120 - side[0] * 270, 130 - side[1] * 270, level_floor + 230)
+        camera_pos = (120 - side[0] * 190, 130 - side[1] * 190, level_floor + 230)
         gluLookAt(camera_pos[0], camera_pos[1], camera_pos[2],
                   120, 130, level_floor + 55, 0, 0, 1)
     elif first_person:
@@ -1704,7 +1717,7 @@ def idle():
     global falling_to_next_level, paused, game_over, game_won, map_visible, frame_count
     global pot_broken, pot_piece_frames, key1_visible, secret_wall_open, secret_wall_slide
     global block_a_x, block_a_y, block_b_x, block_b_y
-    global moving_platform_x, moving_platform_direction
+    global moving_platform_x, moving_platform_direction, arch_rise
     global door_opening, door_angle, trap_tiles, trap_tick
     global boulder_y, boulder_active, boulder_wait
     global blade1_angle, blade2_angle, blade3_angle
@@ -1768,6 +1781,7 @@ def idle():
         block_b_y = 0
         moving_platform_x = 100
         moving_platform_direction = 1
+        arch_rise = 0
         door_opening = False
         door_angle = 0
         trap_tiles = 0
@@ -1808,13 +1822,13 @@ def idle():
         else:
             status_message = "Game resumed."
         status_frames = 180
+    if map_request:
+        map_visible = not map_visible
+        map_request = False
     if paused:
         glutPostRedisplay()
         return
 
-    if map_request:
-        map_visible = not map_visible
-        map_request = False
     if key_finder_request:
         if key_finder_cooldown == 0:
             key_finder_frames = 300
@@ -1847,24 +1861,29 @@ def idle():
     moving_platform_x += moving_platform_direction * 2
     if moving_platform_x > 270 or moving_platform_x < 80:
         moving_platform_direction = -moving_platform_direction
-    # An explorer standing on the platform rides along with it (unless a wall is in the way).
-    if standing_surface == 2 and not player_jumping and game_level == 1:
-        ride_x = player_x + (moving_platform_x - platform_old_x)
-        if not move_blocked(ride_x, player_y):
+    # An explorer standing on the platform rides along with it, and one it runs into on the
+    # floor is shoved along instead of passed through (unless a wall is in the way).
+    platform_dx = moving_platform_x - platform_old_x
+    rides = standing_surface == 2 and not player_jumping
+    shoved = player_z - level_floor < 26 and (player_x - moving_platform_x) * platform_dx > 0 \
+        and abs(player_x - moving_platform_x) < 65 + PLAYER_R and abs(player_y + 260) < 45 + PLAYER_R
+    if game_level == 1 and (rides or shoved):
+        ride_x = player_x + platform_dx
+        if move_blocked(ride_x, player_y) <= move_blocked(player_x, player_y):
             player_x = ride_x
     if pot_piece_frames > 0:
         pot_piece_frames -= 1
     if secret_wall_open and secret_wall_slide < 150:
         secret_wall_slide += 3
 
-    if game_level == 2 and door_opening and door_angle < 92:
+    if game_level == 2 and door_opening and door_angle < 142:
         door_angle += 2
-    if game_level == 2 and door_opening:
+    if game_level == 2 and door_angle >= 142:
         trap_tick += 1
         if trap_tick >= 8 and trap_tiles < 6:
             trap_tick = 0
             trap_tiles += 1
-        if door_angle >= 92 and trap_tiles >= 6 and not falling_to_next_level:
+        if trap_tiles >= 6 and not falling_to_next_level:
             falling_to_next_level = True
             game_level = 3
             level_floor = -440
@@ -2022,7 +2041,7 @@ def idle():
                 else:
                     status_message = "Jump onto the high block first."
                     status_frames = 120
-            elif keys_found[0] and keys_found[1] and keys_found[2] and abs(player_x) < 120 and player_y < -455:
+            elif arch_rise >= ARCH_UP and abs(player_x) < 120 and player_y < -455:
                 game_level = 2
                 level_floor = -220
                 player_x = -50
@@ -2034,6 +2053,9 @@ def idle():
                 door_angle = 0
                 status_message = "Level 2. Use E at the locked door."
                 status_frames = 180
+            elif abs(player_x) < 120 and player_y < -455:
+                status_message = "The arch opens when all three keys are found."
+                status_frames = 120
             else:
                 status_message = "Nothing usable is in front of you."
                 status_frames = 90
@@ -2057,14 +2079,19 @@ def idle():
             else:
                 status_message = "The treasure is already open."
                 status_frames = 100
-        use_request = False
+    use_request = False
 
     # Pushing both blocks onto their pads reveals key 2 and opens the secret wall.
-    if game_level == 1 and abs(block_a_x + 100) < 15 and abs(block_a_y - 200) < 15 and abs(block_b_x - 100) < 15 and abs(block_b_y - 200) < 15:
+    if game_level == 1 and {(block_a_x, block_a_y), (block_b_x, block_b_y)} == {(-100, 200), (100, 200)}:
         if not secret_wall_open:
             secret_wall_open = True
             status_message = "Puzzle solved. The secret wall is moving."
             status_frames = 180
+    if game_level == 1 and keys_found == [True, True, True] and arch_rise < ARCH_UP:
+        if arch_rise == 0:
+            status_message = "All 3 keys found! The stone arch in the south rises: go under it and press E."
+            status_frames = 240
+        arch_rise += 2
 
     # Only reachable through the gap between the gate posts (x -66..66).
     if game_level == 3 and ghost_health == 0 and player_y > 470 and abs(player_x) < 60 and not falling_to_next_level:
@@ -2157,6 +2184,7 @@ def showScreen():
     if game_won:
         draw_text(350, 430, "YOU FOUND THE TREASURE!")
         draw_text(420, 400, "FINAL SCORE: " + str(score))
+        draw_text(400, 370, "PRESS R TO PLAY AGAIN")
 
     glutSwapBuffers()
 
