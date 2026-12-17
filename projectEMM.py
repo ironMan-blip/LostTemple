@@ -178,7 +178,23 @@ def active_solids():
             solids = solids + [(pot_x, pot_y, 76, 76, 0, 63)]
         if not secret_wall_open:
             solids = solids + [(0, 285, 185, 26, 0, 150)]
+    if game_level == 3 and ghost_health > 0:
+        solids = solids + [(0, 500, 132, 16, 0, 190)]  # the gate stays shut until the ghost is beaten
     return solids
+
+
+def block_push_free(x, y, other_x, other_y):
+    # Can a push block (72 wide) move to (x, y)? Stays on the room's tile grid, clear of walls,
+    # the other block, the high block, the moving platform's lane and the explorer.
+    if abs(x) > 400 or abs(y) > 400:
+        return False
+    for s in active_solids():
+        if abs(x - s[0]) < s[2] / 2 + 36 and abs(y - s[1]) < s[3] / 2 + 36:
+            return False
+    for rect in ((other_x, other_y, 36), (high_block_x, high_block_y, 55), (player_x, player_y, PLAYER_R)):
+        if abs(x - rect[0]) < rect[2] + 36 and abs(y - rect[1]) < rect[2] + 36:
+            return False
+    return not (abs(x - 175) < 160 + 36 and abs(y + 260) < 45 + 36)  # platform travels x 15..335
 
 
 def level_surfaces():
@@ -804,7 +820,8 @@ def draw_shapes():
             show_key = False
             key_x = 0
             key_y = 0
-            key_z = level_floor + 80 + key_finder_frames % 8
+            bob = abs(frame_count % 60 - 30) / 3.0  # keys float up and down
+            key_z = level_floor + 80 + bob
             if key_index == 0 and pot_broken and not keys_found[0]:
                 show_key = True
                 key_x = pot_x
@@ -817,7 +834,7 @@ def draw_shapes():
                 show_key = True
                 key_x = high_block_x
                 key_y = high_block_y
-                key_z = level_floor + 112 + key_finder_frames % 8
+                key_z = level_floor + 112 + bob
             if show_key:
                 glColor3f(1.0, 0.79, 0.10)
                 glPushMatrix()
@@ -839,7 +856,7 @@ def draw_shapes():
                 glPopMatrix()
                 glPopMatrix()
             if key_finder_frames > 0 and not keys_found[key_index]:
-                if key_index == 0 and pot_broken:
+                if key_index == 0:
                     beam_x = pot_x
                     beam_y = pot_y
                     beam_z = level_floor
@@ -977,6 +994,13 @@ def draw_shapes():
         glScalef(190, 35, 25)
         glutSolidCube(1)
         glPopMatrix()
+        if ghost_health > 0:
+            glColor3f(0.22, 0.20, 0.20)
+            glPushMatrix()
+            glTranslatef(0, 500, level_floor + 88)
+            glScalef(132, 12, 176)
+            glutSolidCube(1)
+            glPopMatrix()
 
     # Level 4 treasure chest and its primitive coin effects.
     if game_level == 4:
@@ -1209,8 +1233,8 @@ def keyboardListener(key, x, y):
     global map_request, key_finder_request, restart_request
     global camera_toggle_request
     key = key.lower()
-    if paused and key in (b'w', b's', b'a', b'd', b' ', b'c', b'v'):
-        return  # movement and camera keys pressed while paused must not fire when the game resumes
+    if paused and key in (b'w', b's', b'a', b'd', b' ', b'c', b'v', b'e', b'q'):
+        return  # action and camera keys pressed while paused must not fire when the game resumes
     if key == b'w':
         move_request = 1
         move_frames = 9
@@ -1255,7 +1279,7 @@ def specialKeyListener(key, x, y):
 
 def mouseListener(button, state, x, y):
     global fire_request, camera_toggle_request
-    if state == GLUT_DOWN and button == GLUT_LEFT_BUTTON:
+    if state == GLUT_DOWN and button == GLUT_LEFT_BUTTON and not paused:
         fire_request = True
     elif state == GLUT_DOWN and button == GLUT_RIGHT_BUTTON and not paused:
         camera_toggle_request = True
@@ -1657,7 +1681,6 @@ def idle():
     update_camera()
 
     # All moving scene pieces advance here, without a GLUT timer callback.
-    key_finder_bob = frame_count % 16
     moving_platform_x += moving_platform_direction * 2
     if moving_platform_x > 270 or moving_platform_x < 80:
         moving_platform_direction = -moving_platform_direction
@@ -1722,12 +1745,11 @@ def idle():
                 ghost_step_tick = 0
                 ghost_speed = 2
                 if ghost_health <= 3:
+                    # Faster at low health, with a short dash every 60 steps (4 s).
                     ghost_speed = 5
-                    if ghost_dash_frames == 0:
-                        ghost_dash_frames = 24
-                if ghost_dash_frames > 0:
-                    ghost_speed = 8
-                    ghost_dash_frames -= 1
+                    ghost_dash_frames = (ghost_dash_frames + 1) % 60
+                    if ghost_dash_frames < 12:
+                        ghost_speed = 8
                 if abs(player_x - ghost_x) >= abs(player_y - ghost_y):
                     if player_x > ghost_x:
                         ghost_x += ghost_speed
@@ -1775,55 +1797,21 @@ def idle():
             elif abs(ball[0]) < 560 and abs(ball[1]) < 560:
                 remaining_fireballs.append(ball)
         fireballs = remaining_fireballs
-    elif game_level != 3:
-        fire_request = False
 
-        if not player_crouched and not player_jumping and abs(player_y - 140) < 42:
-            if abs(player_x + 250) < 40 and abs(blade1_angle) < 42:
-                damage_cooldown = 0
-            elif abs(player_x) < 40 and abs(blade2_angle) < 42:
-                damage_cooldown = 0
-            elif abs(player_x - 250) < 40 and abs(blade3_angle) < 42:
-                damage_cooldown = 0
-            else:
-                damage_cooldown = damage_cooldown
-            if (abs(player_x + 250) < 40 and abs(blade1_angle) < 42) or (abs(player_x) < 40 and abs(blade2_angle) < 42) or (abs(player_x - 250) < 40 and abs(blade3_angle) < 42):
-                status_message = "A swinging blade hit you."
-                lives -= 1
-                camera_shake_frames = 24
-                player_x = checkpoint_x
-                player_y = checkpoint_y
-                player_z = level_floor
-                damage_cooldown = 90
-                if lives <= 0:
-                    game_over = True
-
-        if 90 <= spike_cycle <= 140 and not player_jumping and abs(player_y + 150) < 45 and abs(player_x) < 150:
-            if damage_cooldown == 0:
-                lives -= 1
+        # Blades, spikes and the ghost: each hit costs 1 life and restores the checkpoint.
+        if damage_cooldown == 0 and not game_over and not falling_to_next_level:
+            under_blade = (abs(player_x + 250) < 40 and abs(blade1_angle) < 42) or \
+                (abs(player_x) < 40 and abs(blade2_angle) < 42) or \
+                (abs(player_x - 250) < 40 and abs(blade3_angle) < 42)
+            if under_blade and not player_crouched and not player_jumping and abs(player_y - 140) < 42:
+                hit_explorer("A swinging blade hit you.", 90)
+            elif 90 <= spike_cycle <= 140 and not player_jumping and abs(player_y + 150) < 45 and abs(player_x) < 150:
                 score = max(0, score - 10)
-                camera_shake_frames = 24
-                player_x = checkpoint_x
-                player_y = checkpoint_y
-                player_z = level_floor
-                damage_cooldown = 90
-                status_message = "The floor spikes caught you."
-                status_frames = 120
-                if lives <= 0:
-                    game_over = True
-
-        if ghost_health > 0 and abs(player_x - ghost_x) < 48 and abs(player_y - ghost_y) < 48:
-            if damage_cooldown == 0:
-                lives -= 1
-                camera_shake_frames = 24
-                player_x = checkpoint_x
-                player_y = checkpoint_y
-                player_z = level_floor
-                damage_cooldown = 90
-                status_message = "The ghost touched you."
-                status_frames = 120
-                if lives <= 0:
-                    game_over = True
+                hit_explorer("The floor spikes caught you.", 90)
+            elif ghost_health > 0 and abs(player_x - ghost_x) < 48 and abs(player_y - ghost_y) < 48:
+                hit_explorer("The ghost touched you.", 90)
+    else:
+        fire_request = False
 
     # Interactions are handled here so the keyboard callback only queues input.
     if use_request and not game_over and not game_won and not falling_to_next_level:
@@ -1840,26 +1828,22 @@ def idle():
                 status_message = "Key 1 of 3 collected."
                 status_frames = 120
             elif abs(player_x - block_a_x) < 82 and abs(player_y - block_a_y) < 82:
-                if player_angle == 0:
-                    block_a_y += 100
-                elif player_angle == 90:
-                    block_a_x += 100
-                elif player_angle == 180:
-                    block_a_y -= 100
+                push = DIRS[player_angle // 90]
+                if block_push_free(block_a_x + push[0] * 100, block_a_y + push[1] * 100, block_b_x, block_b_y):
+                    block_a_x += push[0] * 100
+                    block_a_y += push[1] * 100
+                    status_message = "Block A pushed one tile."
                 else:
-                    block_a_x -= 100
-                status_message = "Block A pushed one tile."
+                    status_message = "Block A will not move that way."
                 status_frames = 90
             elif abs(player_x - block_b_x) < 82 and abs(player_y - block_b_y) < 82:
-                if player_angle == 0:
-                    block_b_y += 100
-                elif player_angle == 90:
-                    block_b_x += 100
-                elif player_angle == 180:
-                    block_b_y -= 100
+                push = DIRS[player_angle // 90]
+                if block_push_free(block_b_x + push[0] * 100, block_b_y + push[1] * 100, block_a_x, block_a_y):
+                    block_b_x += push[0] * 100
+                    block_b_y += push[1] * 100
+                    status_message = "Block B pushed one tile."
                 else:
-                    block_b_x -= 100
-                status_message = "Block B pushed one tile."
+                    status_message = "Block B will not move that way."
                 status_frames = 90
             elif secret_wall_open and not keys_found[1] and abs(player_x) < 85 and abs(player_y - 355) < 85:
                 keys_found[1] = True
@@ -1888,15 +1872,8 @@ def idle():
                 status_message = "Level 2. Use E at the locked door."
                 status_frames = 180
             else:
-                # Both blocks on their marked buttons reveal the hidden key.
-                if abs(block_a_x + 100) < 15 and abs(block_a_y - 200) < 15 and abs(block_b_x - 100) < 15 and abs(block_b_y - 200) < 15:
-                    if not secret_wall_open:
-                        secret_wall_open = True
-                        status_message = "Puzzle solved. The secret wall is moving."
-                        status_frames = 180
-                else:
-                    status_message = "Nothing usable is in front of you."
-                    status_frames = 90
+                status_message = "Nothing usable is in front of you."
+                status_frames = 90
         elif game_level == 2:
             if abs(player_x) < 125 and player_y > 330:
                 if keys_found[0] and keys_found[1] and keys_found[2]:
@@ -1926,19 +1903,8 @@ def idle():
             status_message = "Puzzle solved. The secret wall is moving."
             status_frames = 180
 
-    if game_level == 1 and keys_found[0] and keys_found[1] and keys_found[2] and abs(player_x) < 120 and player_y < -455 and use_request:
-        game_level = 2
-        level_floor = -220
-        player_x = -300
-        player_y = -430
-        player_z = level_floor
-        checkpoint_x = player_x
-        checkpoint_y = player_y
-        status_message = "Level 2. Use E at the locked door."
-        status_frames = 180
-        use_request = False
-
-    if game_level == 3 and ghost_health == 0 and player_y > 455 and abs(player_x) < 120 and not falling_to_next_level:
+    # Only reachable through the gap between the gate posts (x -66..66).
+    if game_level == 3 and ghost_health == 0 and player_y > 470 and abs(player_x) < 60 and not falling_to_next_level:
         game_level = 4
         level_floor = -660
         player_x = -300
