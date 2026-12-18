@@ -1179,24 +1179,80 @@ def draw_objects():
             draw_boulder()
 
         if ghost_health > 0 and shown(ghost_x, ghost_y):
-            if ghost_health <= 3:
-                glColor3f(0.73, 0.16, 0.55)
-            else:
-                glColor3f(0.54, 0.83, 0.94)
+            # Darker, hooded-looking ghost with glowing eyes and a jagged lower cloak.
             glPushMatrix()
             glTranslatef(ghost_x, ghost_y, level_floor + 80 + ghost_bob)
-            gluSphere(quadric, 46, 14, 14)
-            glTranslatef(0, 0, 42)
-            gluSphere(quadric, 34, 12, 12)
-            glColor3f(0.80, 0.82, 0.92)
-            glTranslatef(0, 0, -85)
+
+            # Shadowy body and ragged cloak.
+            glColor3f(0.10, 0.07, 0.17)
+            gluSphere(quadric, 49, 16, 14)
+            glPushMatrix()
             glRotatef(180, 1, 0, 0)
-            gluCylinder(quadric, 25, 0, 62, 10, 2)
-            glColor3f(0.05, 0.05, 0.08)
-            glTranslatef(-14, -32, 44)
-            gluSphere(quadric, 6, 8, 8)
-            glTranslatef(28, 0, 0)
-            gluSphere(quadric, 6, 8, 8)
+            gluCylinder(quadric, 39, 4, 78, 12, 3)
+            glPopMatrix()
+
+            # Hood and pale, unsettling face.
+            glColor3f(0.035, 0.025, 0.065)
+            glPushMatrix()
+            glTranslatef(0, 0, 42)
+            gluSphere(quadric, 39, 16, 14)
+            glColor3f(0.48, 0.48, 0.55)
+            glTranslatef(0, -17, -2)
+            glScalef(0.78, 0.42, 0.88)
+            gluSphere(quadric, 31, 14, 12)
+            glPopMatrix()
+
+            # Two sharp horns emerging from the hood.
+            glColor3f(0.055, 0.035, 0.075)
+            glPushMatrix()
+            glTranslatef(-24, -2, 68)
+            glRotatef(-22, 0, 1, 0)
+            gluCylinder(quadric, 10, 0, 38, 8, 2)
+            glPopMatrix()
+            glPushMatrix()
+            glTranslatef(24, -2, 68)
+            glRotatef(22, 0, 1, 0)
+            gluCylinder(quadric, 10, 0, 38, 8, 2)
+            glPopMatrix()
+
+            # Bright red eyes; they become more intense as the boss weakens.
+            if ghost_health <= 3:
+                glColor3f(1.0, 0.02, 0.02)
+            else:
+                glColor3f(0.95, 0.08, 0.025)
+            glPushMatrix()
+            glTranslatef(-13, -29, 47)
+            glScalef(1.0, 0.55, 1.45)
+            gluSphere(quadric, 7, 10, 8)
+            glPopMatrix()
+            glPushMatrix()
+            glTranslatef(13, -29, 47)
+            glScalef(1.0, 0.55, 1.45)
+            gluSphere(quadric, 7, 10, 8)
+            glPopMatrix()
+
+            # Black, open mouth.
+            glColor3f(0.015, 0.005, 0.015)
+            glPushMatrix()
+            glTranslatef(0, -29, 28)
+            glScalef(0.72, 0.35, 1.35)
+            gluSphere(quadric, 9, 10, 10)
+            glPopMatrix()
+
+            # Long, crooked arms and pointed claws.
+            glColor3f(0.075, 0.045, 0.12)
+            for arm_side in (-1, 1):
+                glPushMatrix()
+                glTranslatef(arm_side * 38, 0, 12)
+                glRotatef(arm_side * -24, 0, 1, 0)
+                glRotatef(arm_side * 18, 1, 0, 0)
+                gluCylinder(quadric, 10, 5, 62, 8, 2)
+                glTranslatef(0, 0, 62)
+                glColor3f(0.55, 0.52, 0.60)
+                gluCylinder(quadric, 6, 0, 24, 7, 2)
+                glPopMatrix()
+                glColor3f(0.075, 0.045, 0.12)
+
             glPopMatrix()
 
             # Floating boss health bar.
@@ -1579,7 +1635,7 @@ def update_explorer():
     global player_jumping, jump_velocity, standing_surface, walk_phase, walk_direction
     global move_request, move_frames, turn_request, turn_visual
     global jump_request, crouch_request, status_message, status_frames
-    turn_visual = toward_zero(turn_visual, 15)
+    turn_visual = toward_zero(turn_visual, 5)
     if game_over or game_won or falling_to_next_level:
         # Drop movement input instead of queueing it.
         move_frames = 0
@@ -1604,7 +1660,10 @@ def update_explorer():
     if move_frames > 0:
         if not in_pit:
             move_step = 4 if player_crouched else 7
-            direction = DIRS[player_angle // 90]
+            direction = blend_direction(player_angle // 90, int(turn_visual))
+            direction_length = (direction[0] ** 2 + direction[1] ** 2) ** 0.5
+            if direction_length > 0:
+                direction = (direction[0] / direction_length, direction[1] / direction_length)
             next_x = player_x + direction[0] * move_step * move_request
             next_y = player_y + direction[1] * move_step * move_request
             # Already overlapping something (pushed block, moving platform)? Only moves that
@@ -1616,6 +1675,7 @@ def update_explorer():
                 walk_phase += walk_direction * (5 if player_crouched else 9)
                 if walk_phase > 28 or walk_phase < -28:
                     walk_direction = -walk_direction
+        # Holding W/S keeps walking: OS key repeat re-arms move_frames before it runs out.
         move_frames -= 1
         if move_frames == 0:
             move_request = 0
@@ -1699,7 +1759,7 @@ def update_camera():
         sector_step = (sector_now - last_sector + 1) % 4 - 1
         camera_visual = max(-270, min(270, camera_visual + sector_step * 90))
         last_sector = sector_now
-    camera_visual = toward_zero(camera_visual, 15)
+    camera_visual = toward_zero(camera_visual, 5)
 
 
 def hit_explorer(message, cooldown):
@@ -2072,7 +2132,7 @@ def idle():
             elif pot_broken and not keys_found[0] and abs(player_x - pot_x) < 72 and abs(player_y - pot_y) < 72:
                 keys_found[0] = True
                 score += 100
-                status_message = "Key 1 of 3 collected."
+                status_message = "Keys collected: " + str(sum(keys_found)) + " of 3."
                 status_frames = 120
             elif abs(player_x - block_a_x) < 82 and abs(player_y - block_a_y) < 82:
                 push = DIRS[player_angle // 90]
@@ -2095,13 +2155,13 @@ def idle():
             elif secret_wall_open and not keys_found[1] and abs(player_x) < 85 and abs(player_y - 355) < 85:
                 keys_found[1] = True
                 score += 100
-                status_message = "Key 2 of 3 collected."
+                status_message = "Keys collected: " + str(sum(keys_found)) + " of 3."
                 status_frames = 120
             elif not keys_found[2] and abs(player_x - high_block_x) < 75 and abs(player_y - high_block_y) < 75:
                 if standing_surface == 1 or player_z >= level_floor + 65:
                     keys_found[2] = True
                     score += 100
-                    status_message = "Key 3 of 3 collected."
+                    status_message = "Keys collected: " + str(sum(keys_found)) + " of 3."
                     status_frames = 120
                 else:
                     status_message = "Jump onto the high block first."
@@ -2209,9 +2269,10 @@ def showScreen():
     setupCamera()
     draw_shapes()
 
-    key_total = int(keys_found[0]) + int(keys_found[1]) + int(keys_found[2])
+    # Count only keys that have actually been collected.
+    key_total = sum(1 for key_found in keys_found if key_found)
     draw_text(12, 770, "LOST TEMPLE")
-    draw_text(12, 744, "Level: " + str(game_level) + "   Lives: " + str(lives) + "   Keys: " + str(key_total) + "/3   Score: " + str(score))
+    draw_text(12, 744, "Level: " + str(game_level) + "   Lives: " + str(lives) + "   Keys collected: " + str(key_total) + " of 3   Score: " + str(score))
     if game_level == 1:
         draw_text(12, 718, "Find keys: break pot, solve block puzzle, jump onto the high block.")
     elif game_level == 2:
