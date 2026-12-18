@@ -285,6 +285,14 @@ def block_push_free(x, y, other_x, other_y):
     return not (abs(x - 175) < 160 + 36 and abs(y + 260) < 45 + 36)  # platform travels x 15..335
 
 
+def pushes(block_x, block_y):
+    # E moves a block only from the floor, standing behind it in its lane and facing it.
+    push = DIRS[player_angle // 90]
+    ahead = (block_x - player_x) * push[0] + (block_y - player_y) * push[1]
+    side = (block_x - player_x) * push[1] - (block_y - player_y) * push[0]
+    return player_z == level_floor and 36 < ahead < 82 and abs(side) < 36 + PLAYER_R
+
+
 def level_surfaces():
     # Things the explorer can stand on: (id, centre x, centre y, half x, half y, top z).
     # The ids match standing_surface: 1 high block, 2 moving platform, 3/4 push blocks.
@@ -2008,7 +2016,8 @@ def idle():
         if trap_tick >= 8 and trap_tiles < 6:
             trap_tick = 0
             trap_tiles += 1
-        if trap_tiles >= 6 and not falling_to_next_level:
+        # The explorer drops as soon as the tile under them is gone (after landing, if mid-jump).
+        if not player_jumping and floor_tile_missing(int(player_x // 100), int(player_y // 100)):
             falling_to_next_level = True
             game_level = 3
             level_floor = -440
@@ -2134,7 +2143,7 @@ def idle():
                 score += 100
                 status_message = "Keys collected: " + str(sum(keys_found)) + " of 3."
                 status_frames = 120
-            elif abs(player_x - block_a_x) < 82 and abs(player_y - block_a_y) < 82:
+            elif pushes(block_a_x, block_a_y):
                 push = DIRS[player_angle // 90]
                 if block_push_free(block_a_x + push[0] * 100, block_a_y + push[1] * 100, block_b_x, block_b_y):
                     block_a_x += push[0] * 100
@@ -2143,7 +2152,7 @@ def idle():
                 else:
                     status_message = "Block A will not move that way."
                 status_frames = 90
-            elif abs(player_x - block_b_x) < 82 and abs(player_y - block_b_y) < 82:
+            elif pushes(block_b_x, block_b_y):
                 push = DIRS[player_angle // 90]
                 if block_push_free(block_b_x + push[0] * 100, block_b_y + push[1] * 100, block_a_x, block_a_y):
                     block_b_x += push[0] * 100
@@ -2172,6 +2181,9 @@ def idle():
                 player_x = -50
                 player_y = -150
                 player_z = level_floor
+                player_jumping = False  # E pressed mid-jump must not carry the jump into Level 2
+                jump_velocity = 0
+                standing_surface = 0
                 checkpoint_x = player_x
                 checkpoint_y = player_y
                 door_opening = False
@@ -2289,7 +2301,7 @@ def showScreen():
         draw_text(12, 642, "Cheat (Q) recharge: " + str(key_finder_cooldown // 60 + 1) + " sec")
     if map_visible:
         draw_text(700, 770, "MAP")
-        draw_text(700, 744, "Explorer: " + str(player_x) + ", " + str(player_y))
+        draw_text(700, 744, "Explorer: " + str(int(player_x)) + ", " + str(int(player_y)))
         if game_level == 1:
             draw_text(700, 718, "Pot: west | blocks: center")
             draw_text(700, 692, "Secret key: north | high key: east")
