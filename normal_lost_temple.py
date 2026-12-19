@@ -4,8 +4,7 @@ from OpenGL.GLU import *
 
 # Camera-related variables from the supplied 3D OpenGL intro template.
 camera_pos = (0, 500, 500)
-# Current window size in pixels. GLUT reports a new size whenever the window is resized or made full
-# screen (reshapeListener), and the picture is then drawn over the whole window at the right shape.
+# Window size in pixels (fixed: the template has no reshape callback).
 window_width = 1000
 window_height = 800
 fovY = 85
@@ -3036,7 +3035,7 @@ def setupCamera():
     global camera_pos
     glMatrixMode(GL_PROJECTION)
     glLoadIdentity()
-    # Aspect ratio follows the window, so a wide full-screen window is not stretched.
+    # Aspect ratio of the window (1000 / 800 = 1.25, as in the template).
     gluPerspective(fovY, window_width / float(window_height), 0.1, 17000)  # far enough for the bigger outside world
     glMatrixMode(GL_MODELVIEW)
     glLoadIdentity()
@@ -3584,6 +3583,8 @@ def idle():
             trap_tiles = 0
             trap_tick = 0
             fireballs = []
+            # Set now, not on landing: R pressed mid-fall must return to Level 3, not a Level 2 spot.
+            checkpoint_x, checkpoint_y = LEVEL_CHECKPOINTS[3][0]  # the west alcove, safe from the boulder
             status_message = "The floor was a trap! Run up the boulder hall and hide in the alcoves."
             status_frames = 240
     if falling_to_next_level:
@@ -3593,7 +3594,6 @@ def idle():
             falling_to_next_level = False
             player_x = L3_LANDING[0]
             player_y = L3_LANDING[1]
-            checkpoint_x, checkpoint_y = LEVEL_CHECKPOINTS[3][0]  # the west alcove, safe from the boulder
             boulder_active = False
             boulder_wait = 150  # a moment to get your bearings before the first boulder
 
@@ -3873,7 +3873,7 @@ def idle():
 def showScreen():
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
     glLoadIdentity()
-    glViewport(0, 0, window_width, window_height)  # draw over the whole window, whatever its size
+    glViewport(0, 0, window_width, window_height)
     setupCamera()
     draw_shapes()
 
@@ -3923,14 +3923,6 @@ def showScreen():
     glutSwapBuffers()
 
 
-def reshapeListener(width, height):
-    # Called by GLUT when the window is resized or maximised to full screen.
-    global window_width, window_height
-    window_width = max(1, width)
-    window_height = max(1, height)
-    glutPostRedisplay()
-
-
 def main():
     glutInit()
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB | GLUT_DEPTH)
@@ -3942,7 +3934,6 @@ def main():
     glutSpecialFunc(specialKeyListener)
     glutMouseFunc(mouseListener)
     glutIdleFunc(idle)
-    glutReshapeFunc(reshapeListener)  # follow the window when it is resized or made full screen
     glutMainLoop()
 
 
