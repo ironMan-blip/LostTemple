@@ -16,7 +16,7 @@ The player is an explorer inside an old temple. Find three hidden keys, open the
 
 | File | What it is |
 |---|---|
-| `projectEMM.py` | The Lost Temple game (the project) |
+| `normal_lost_temple.py` | The Lost Temple game (the project) |
 | `3D_OpenGL_Intro.py` | The supplied Lab Assignment 03 template. Only functions used here are allowed in the project |
 | `23201460_Mashrafi Mahmud.py` | Rafi's Lab Assignment 03 submission (separate from the project) |
 | `Assignment 3.pdf` | Lab Assignment 03 brief |
@@ -31,7 +31,7 @@ The player is an explorer inside an old temple. Find three hidden keys, open the
 ## Run
 
 ```bash
-python3 projectEMM.py
+python3 normal_lost_temple.py
 ```
 
 The window is 1000 x 800.
@@ -41,7 +41,7 @@ The window is 1000 x 800.
 The game has 4 levels:
 
 1. **Level 1** – find the 3 hidden golden keys. When all 3 are found, a stone arch rises and leads on.
-2. **Level 2** – open the big door with the keys. It is a trap: the floor breaks and the explorer falls to Level 3.
+2. **Level 2** – find the way through a maze (dead ends, loops, low beams to crouch under) and open the big door with the keys. It is a trap: the floor breaks and the explorer falls to Level 3.
 3. **Level 3** – get past the blades, spikes, pit and rolling boulder, and beat the ghost boss with fireballs. The gate to Level 4 then opens.
 4. **Level 4** – open the treasure chest to win.
 
@@ -56,7 +56,7 @@ The explorer has **5 lives**. Level, Lives, Keys and Score show at the top-left.
 | Space | Jump |
 | C | Crouch on / off |
 | E | Use: break a pot, take a key, push a block, open the door, open the chest |
-| Q | Key finder: light beams over hidden keys for 5 s (20 s recharge) |
+| Q | Key finder: light beams over hidden keys for 5 s (20 s recharge); in Level 2 it lights the path to the door instead |
 | M | Show / hide the map |
 | P | Pause / resume |
 | V or right click | Switch first-person / third-person view |
@@ -112,7 +112,7 @@ Each member builds 4 features and one shared job.
 
 ## Class diagram
 
-The code is procedural (no Python classes). Each box below is one group of globals and the functions that own it in `projectEMM.py`.
+The code is procedural (no Python classes). Each box below is one group of globals and the functions that own it in `normal_lost_temple.py`.
 
 ```mermaid
 classDiagram
@@ -205,16 +205,16 @@ classDiagram
     Level3 ..> Explorer : hits cost a life
 ```
 
-## Code layout (`projectEMM.py`)
+## Code layout (`normal_lost_temple.py`)
 
 | Part | What it does |
 |---|---|
 | Globals at the top | Game, player, camera and per-level state |
-| `LEVEL_SOLIDS`, `LEVEL_COLLIDERS`, `PILLARS`, `LEVEL_FLOORS` | Room layout per level; one list drives both drawing and collision. A solid with bottom z > 0 is a low beam |
+| `LEVEL_SOLIDS`, `LEVEL_COLLIDERS`, `PILLAR_SOLIDS`, `LEVEL_FLOORS` | Room layout per level; one list drives both drawing and collision. A solid with bottom z > 0 is a low beam |
 | `LEVEL_BLOCKERS` | Pillars + solids + colliders per level, built once for fast collision |
 | `active_solids()`, `level_surfaces()`, `body_hits()`, `move_blocked()` | Collision and standing surfaces |
 | `light()`, `shade_box()`, `stone_face()`, `mortar_quad()` | Faked torchlight (cached per frame) and shaded boxes (only faces turned to the camera are drawn) |
-| `draw_rooms()`, `draw_floor()`, `draw_cavern()`, `draw_sconces()`, `draw_pit_shaft()`, `draw_checkpoints()` | Room drawing |
+| `draw_rooms()`, `draw_floor()`, `draw_backdrop()`, `draw_sconces()`, `draw_pit_shaft()`, `draw_checkpoints()` | Room drawing |
 | `draw_boulder()`, `draw_shapes()`, `draw_explorer()`, `draw_backpack()`, `draw_arm()` | All other 3D drawing, far to near |
 | `draw_text()` | 2D HUD text |
 | `keyboardListener()`, `specialKeyListener()`, `mouseListener()` | Input, queued as requests |
